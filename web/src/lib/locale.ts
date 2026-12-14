@@ -7,6 +7,22 @@ const phrases = new Map(
 离线下载|離線下載|Downloads|ダウンロード
 我的订阅|我的訂閱|Subscriptions|購読中
 设置|設定|Settings|設定
+语言模型|語言模型|Language model|言語モデル
+界面设置|介面設定|Interface|画面設定
+语音识别|語音辨識|Transcription|音声認識
+工具与存储|工具與儲存|Tools & storage|ツールとストレージ
+取消|取消|Cancel|キャンセル
+翻译方式|翻譯方式|Translation service|翻訳方法
+配音引擎|配音引擎|Voice engine|音声エンジン
+OpenAI 兼容接口|OpenAI 相容端點|OpenAI-compatible endpoint|OpenAI 互換エンドポイント
+此接口用于 AI 问答、摘要和字幕翻译。|此端點用於 AI 問答、摘要和字幕翻譯。|Used for AI chat, summaries and subtitle translation.|AI 質問応答、要約、字幕翻訳に使用します。
+留空保留系统钥匙串中的密钥|留空保留系統鑰匙圈中的金鑰|Leave blank to keep the key in Keychain|空欄の場合はキーチェーンのキーを保持
+确认删除密钥|確認刪除金鑰|Confirm key removal|キーの削除を確認
+请输入有效的 HTTP 或 HTTPS 地址|請輸入有效的 HTTP 或 HTTPS 網址|Enter a valid HTTP or HTTPS URL|有効な HTTP または HTTPS URL を入力してください
+Mozilla · 离线翻译，字幕保留在本机。|Mozilla · 離線翻譯，字幕保留在本機。|Mozilla · Translate offline on this device.|Mozilla · 端末上でオフライン翻訳します。
+将字幕文本发送至 Google 翻译。|將字幕文字傳送至 Google 翻譯。|Send subtitles to Google Translate.|字幕を Google 翻訳に送信します。
+使用语言模型设置中的接口翻译字幕。|使用語言模型設定中的端點翻譯字幕。|Send subtitles to the configured language model endpoint.|設定した言語モデルに字幕を送信します。
+本地 Whisper 需要安装 whisper 和 ffmpeg。|本機 Whisper 需要安裝 whisper 和 ffmpeg。|Local Whisper requires whisper and ffmpeg.|ローカル認識には whisper と ffmpeg が必要です。
 收听统计|收聽統計|Listening stats|再生統計
 添加订阅|新增訂閱|Add podcast|購読を追加
 更新订阅|更新訂閱|Refresh|更新

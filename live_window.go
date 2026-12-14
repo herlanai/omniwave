@@ -44,6 +44,9 @@ func audioSlice(ctx context.Context, source string, local bool, start float64) (
 		if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Hostname() == "" || u.User != nil {
 			return nil, errors.New("无效的音轨地址")
 		}
+		if p, _ := systemProxy(u); p != nil && p.Scheme == "http" {
+			args = append(args, "-http_proxy", p.String())
+		}
 		args = append(args, "-protocol_whitelist", "http,https,tls,tcp,httpproxy", "-rw_timeout", "8000000", "-user_agent", "Mozilla/5.0 OmniWave/1.0")
 	}
 	args = append(args, "-ss", strconv.FormatFloat(start, 'f', 4, 64), "-i", source, "-t", strconv.Itoa(liveSeconds), "-map", "0:a:0", "-vn", "-ac", "1", "-ar", "16000", "-f", "s16le", "pipe:1")

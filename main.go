@@ -60,7 +60,7 @@ func openService(configDir string, log *omnilog.Logger) (*service, error) {
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		return nil, err
 	}
-	return &service{dir: dir, keyringService: name, log: log, client: &http.Client{Timeout: 30 * time.Minute}}, nil
+	return &service{dir: dir, keyringService: name, log: log, client: &http.Client{Transport: desktopClientTransport(), Timeout: 30 * time.Minute}}, nil
 }
 
 func newDesktopApp(s *service) (*omnigo.Application, error) {

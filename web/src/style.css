@@ -1538,3 +1538,215 @@ dialog:has(.playback-language) {
 .youtube-tools #speed {
   max-width: 76px;
 }
+
+dialog.settings-dialog {
+  width: min(840px, 94vw);
+  height: min(590px, 90vh);
+  padding: 0;
+  overflow: hidden;
+  background: white;
+}
+.settings-layout {
+  display: grid;
+  grid-template-columns: 210px minmax(0, 1fr);
+  height: 100%;
+}
+.settings-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  background: linear-gradient(165deg, #f5f8ff, #e8f0ff 82%, #ffefe5);
+  border-right: 1px solid var(--line);
+  padding: 0 14px 16px;
+  overflow: auto;
+}
+.settings-nav h2,
+.settings-heading {
+  height: 76px;
+  display: flex;
+  align-items: center;
+  flex: none;
+}
+.settings-nav h2 {
+  padding-left: 13px;
+}
+.settings-nav button {
+  padding: 12px 13px;
+  gap: 12px;
+  color: #435577;
+}
+.settings-nav button[aria-current] {
+  background: var(--blue);
+  color: white;
+  font-weight: 600;
+  box-shadow: 0 4px 12px #264e9d20;
+}
+.settings-body {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.settings-heading {
+  padding: 0 24px 0 32px;
+  border-bottom: 1px solid var(--line);
+}
+.settings-heading h2,
+.settings-nav h2 {
+  font-size: 20px;
+}
+.settings-heading button {
+  color: var(--muted);
+}
+.settings-panel {
+  flex: 1;
+  overflow: auto;
+  padding: 26px 32px;
+  overscroll-behavior: contain;
+}
+.settings-panel label,
+.settings-panel legend {
+  font-weight: 550;
+}
+.settings-panel input,
+.settings-panel select {
+  font-weight: 400;
+}
+.settings-panel input:not([type="radio"]) {
+  display: block;
+  padding: 11px 13px;
+  margin: 9px 0 20px;
+  border-radius: 10px;
+}
+.settings-panel select {
+  border: 1px solid #d2dbef;
+  border-radius: 9px;
+  max-width: 100%;
+  padding: 9px;
+}
+.settings-panel label:has(> select) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.settings-panel p,
+.settings-panel small {
+  color: var(--muted);
+  line-height: 1.65;
+  font-size: 13px;
+  margin: 8px 0 16px;
+  overflow-wrap: anywhere;
+}
+.settings-panel small {
+  display: block;
+  font-weight: 400;
+  margin: 3px 0 0;
+}
+.settings-panel h3 {
+  font-weight: 600;
+  font-size: 15px;
+  margin: 0 0 8px;
+}
+.settings-panel .tool-status {
+  padding: 18px;
+  margin-bottom: 22px;
+}
+.settings-panel .tool-status p:last-child {
+  margin-bottom: 0;
+}
+.settings-panel .danger,
+.settings-panel [role="alert"] {
+  color: #b43e42;
+}
+.settings-panel .danger:hover {
+  background: #fff0ee;
+}
+.settings-panel fieldset {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+.settings-panel legend {
+  padding: 0;
+  margin-bottom: 14px;
+}
+.settings-choice {
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  margin-bottom: 10px;
+  padding: 15px;
+}
+.settings-choice:hover {
+  background: #f7f9ff;
+}
+.settings-choice:has(:checked) {
+  border-color: #8faeea;
+  background: #f2f6ff;
+  color: var(--accent);
+}
+.settings-choice input[type="radio"] {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  accent-color: var(--accent);
+  margin: 0;
+  padding: 0;
+}
+.settings-actions {
+  justify-content: flex-end;
+  border-top: 1px solid var(--line);
+  padding: 15px 28px;
+}
+.settings-actions button {
+  padding-inline: 20px;
+}
+@media (max-width: 700px) {
+  .settings-layout {
+    grid-template-columns: 100%;
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  .settings-nav {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    padding: 10px;
+    border: 0;
+    align-items: center;
+  }
+  .settings-nav h2 {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    padding: 0;
+    clip-path: inset(50%);
+  }
+  .settings-nav button {
+    padding: 8px 3px;
+    justify-content: center;
+    font-size: 13px;
+    text-align: center;
+    gap: 6px;
+  }
+  .settings-heading {
+    height: 56px;
+    padding: 0 12px 0 18px;
+  }
+  .settings-panel {
+    padding: 18px;
+  }
+  .settings-actions {
+    padding: 10px 16px;
+  }
+}
+
+@media (max-width: 480px) {
+  .settings-nav svg {
+    display: none;
+  }
+}

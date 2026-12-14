@@ -115,7 +115,7 @@ func (s *service) prepareQwen(ctx context.Context) error {
 	}
 	stage(ctx, "model:0")
 	client := *s.client
-	client.Transport = &http.Transport{Proxy: http.ProxyFromEnvironment, DialContext: (&net.Dialer{Timeout: 8 * time.Second}).DialContext, ResponseHeaderTimeout: 12 * time.Second, TLSHandshakeTimeout: 10 * time.Second}
+	client.Transport = &http.Transport{Proxy: proxyForRequest, DialContext: (&net.Dialer{Timeout: 8 * time.Second}).DialContext, ResponseHeaderTimeout: 12 * time.Second, TLSHandshakeTimeout: 10 * time.Second}
 	defer client.CloseIdleConnections()
 	for _, host := range []string{"huggingface.co", "hf-mirror.com"} {
 		if ctx.Err() != nil {

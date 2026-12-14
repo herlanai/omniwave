@@ -70,6 +70,7 @@ test("preview can be cancelled, and the two engines remember separate drafts unt
       <DialogHost />
     </QueryClientProvider>,
   );
+  fireEvent.click(screen.getByRole("button", { name: "播放语言" }));
   const picker = screen.getByLabelText("配音音色");
   const engine = document.getElementById("liveEngine")!;
   await screen.findByText(/zh_TW:Meijia/);
@@ -82,6 +83,12 @@ test("preview can be cancelled, and the two engines remember separate drafts unt
   fireEvent.change(engine, { target: { value: "light" } });
   expect(pending?.aborted).toBe(true);
   expect((picker as HTMLSelectElement).value).toBe("zh_TW:Meijia");
+  fireEvent.click(screen.getByRole("button", { name: "界面设置" }));
+  expect(screen.queryByLabelText("配音音色")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "播放语言" }));
+  expect((screen.getByLabelText("配音音色") as HTMLSelectElement).value).toBe(
+    "zh_TW:Meijia",
+  );
   fireEvent.click(screen.getByText("保存"));
   await waitFor(() =>
     expect(saved).toMatchObject({

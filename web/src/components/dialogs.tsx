@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { isValidElement, useLayoutEffect, useRef, useState } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { Action } from "./controls";
 import { VoicePicker, type VoiceDraft } from "./voice-picker";
@@ -28,6 +28,8 @@ import {
 import { concurrent, pickLocal, search, subscribe } from "@/lib/library";
 export function DialogHost() {
   const { dialog } = useSession();
+  const custom =
+    isValidElement(dialog?.content) && dialog.content.type === Settings;
   const ref = useRef<HTMLDialogElement>(null);
   useLayoutEffect(() => {
     const el = ref.current!;
@@ -39,18 +41,23 @@ export function DialogHost() {
     <dialog
       ref={ref}
       id="dialog"
+      className={custom ? "settings-dialog" : undefined}
       aria-labelledby="dialog-title"
       onCancel={close}
     >
       {dialog && (
         <div key={dialog.id} style={{ display: "contents" }}>
-          <div className="row">
-            <h2 className="grow" id="dialog-title">
-              {tr(dialog.title)}
-            </h2>
-            <Action action="close" icon="X" title="关闭" run={close} />
-          </div>
-          <br />
+          {!custom && (
+            <>
+              <div className="row">
+                <h2 className="grow" id="dialog-title">
+                  {tr(dialog.title)}
+                </h2>
+                <Action action="close" icon="X" title="关闭" run={close} />
+              </div>
+              <br />
+            </>
+          )}
           {dialog.content}
         </div>
       )}
@@ -64,6 +71,7 @@ export async function exportText(url: string, key: string, text: string) {
 }
 function ModelManager() {
   const { data } = useQuery(modelOptions);
+  const [confirm, setConfirm] = useState(false);
   const [stage, setStage] = useState("");
   const install = useMutation({
     mutationFn: () =>
@@ -81,7 +89,7 @@ function ModelManager() {
     onError: (e) => setStage(message(e)),
   });
   async function remove() {
-    close();
+    setConfirm(false);
     if (app.task) return toast("转写中，请稍后重试");
     await api("deleteModel");
     await client.invalidateQueries({ queryKey: modelOptions.queryKey });
@@ -97,22 +105,22 @@ function ModelManager() {
       </p>
       <p id="modelStage">{stage}</p>
       {data?.ready ? (
-        <Action
-          action="deleteModel"
-          icon="Trash2"
-          label="移除本地模型"
-          run={() =>
-            modal(
-              "确认移除本地模型？",
-              <Action
-                action="confirmModel"
-                icon="Trash2"
-                label="移除 960 MiB 模型"
-                run={remove}
-              />,
-            )
-          }
-        />
+        <div className="row">
+          <Action
+            action="deleteModel"
+            className="danger"
+            icon="Trash2"
+            label={confirm ? "确认移除 960 MiB 模型" : "移除本地模型"}
+            run={confirm ? remove : () => setConfirm(true)}
+          />
+          {confirm && (
+            <Action
+              action="cancelRemove"
+              label="取消"
+              run={() => setConfirm(false)}
+            />
+          )}
+        </div>
       ) : (
         <Action
           action="installModel"
@@ -126,7 +134,7 @@ function ModelManager() {
     </>
   );
 }
-function LiveModels(draft: VoiceDraft) {
+function LiveModels({ active, ...draft }: VoiceDraft & { active: boolean }) {
   const [engine, setEngine] = useState<"light" | "mlx">(
     db.mlx ? "mlx" : "light",
   );
@@ -171,7 +179,7 @@ function LiveModels(draft: VoiceDraft) {
   return (
     <>
       <label>
-        配音引擎{" "}
+        {tr("配音引擎")}{" "}
         <select
           id="liveEngine"
           value={engine}
@@ -185,7 +193,7 @@ function LiveModels(draft: VoiceDraft) {
           </option>
         </select>
       </label>
-      <VoicePicker {...draft} engine={engine} />
+      {active && <VoicePicker {...draft} engine={engine} />}
       <p>
         轻量模式使用内置英中翻译和系统声音。无字幕时首次下载 Qwen3-ASR（960
         MiB）。
@@ -220,7 +228,25 @@ function LiveModels(draft: VoiceDraft) {
     </>
   );
 }
+const settingsTabs = [
+  ["model", "语言模型", "Sparkles"],
+  ["interface", "界面设置", "PanelRight"],
+  ["playback", "播放语言", "Headphones"],
+  ["translation", "字幕翻译", "Languages"],
+  ["speech", "语音识别", "Mic"],
+  ["tools", "工具与存储", "Download"],
+] as const;
+
 function Settings() {
+  const [tab, setTab] = useState<(typeof settingsTabs)[number][0]>("model");
+  const [error, setError] = useState("");
+  const [lang, setLang] = useState(db.lang ?? 0);
+  const [translator, setTranslator] = useState(db.translator);
+  const [forget, setForget] = useState(false);
+  const panel = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    panel.current!.scrollTop = 0;
+  }, [tab]);
   const [voices, setVoices] = useState(db.voices ?? {});
   const { data: modelInfo } = useQuery(modelOptions);
   const { data: tools } = useQuery({
@@ -230,151 +256,235 @@ function Settings() {
   const { data: bytes = 0 } = useQuery({
     queryKey: ["storage"],
     queryFn: () => api("storage"),
-    select: (s) => Object.values(s).reduce((a, b) => a + b, 0),
+    select: (s) => Object.values(s ?? {}).reduce((a, b) => a + b, 0),
   });
   function field(id: string) {
-    return document.querySelector<HTMLInputElement | HTMLSelectElement>(
+    return panel.current!.querySelector<HTMLInputElement | HTMLSelectElement>(
       "#" + id,
     )!;
   }
   async function apply() {
     const base = field("base").value.trim().replace(/\/+$/, ""),
       secret = field("secret").value;
-    if (!/^https?:\/\//i.test(base)) return field("base").focus();
+    if (!URL.canParse(base) || !/^https?:\/\//i.test(base)) {
+      setTab("model");
+      setError(tr("请输入有效的 HTTP 或 HTTPS 地址"));
+      requestAnimationFrame(() =>
+        panel.current?.querySelector<HTMLInputElement>("#base")?.focus(),
+      );
+      return;
+    }
     Object.assign(db, {
       base,
       model: field("model").value.trim(),
       cloud: field("cloud").value.trim(),
       whisper: field("whisper").value.trim(),
-      translator: field("translator").value,
+      translator,
       dub: field("defaultLanguage").value !== "original",
       mix: field("defaultLanguage").value === "mix",
       mlx: field("liveEngine").value === "mlx",
       voices,
-      lang: +field("lang").value,
+      lang,
     });
     close();
     save();
     if (secret) await api("secret", { base, secret });
     toast("设置已保存");
   }
+
   return (
-    <>
-      {tr("界面语言")}{" "}
-      <select id="lang" defaultValue={db.lang || 0}>
-        {["简体中文", "繁體中文", "English", "日本語"].map((x, i) => (
-          <option key={i} value={i}>
-            {x}
-          </option>
-        ))}
-      </select>
-      <br />
-      <br />
-      <div className="tool-status">
-        <strong>Qwen3-ASR 0.6B · 本地推荐</strong>
-        <p>
-          {!modelInfo?.engine
-            ? "缺少 CrispASR 引擎"
-            : modelInfo.ready
-              ? "已就绪 · 960 MiB"
-              : "引擎已就绪 · 在字幕页首次使用时下载 960 MiB 模型"}
-        </p>
-        {modelInfo?.engine && (
+    <div className="settings-layout">
+      <nav aria-labelledby="dialog-title" className="settings-nav">
+        <h2 id="dialog-title">{tr("设置")}</h2>
+        {settingsTabs.map(([key, title, icon]) => (
           <Action
-            action="modelManager"
-            icon="Mic"
-            label="管理模型"
-            run={() => modal("本地模型", <ModelManager />)}
+            key={key}
+            action="settingsTab"
+            n={key}
+            icon={icon}
+            label={title}
+            aria-current={tab === key ? "page" : undefined}
+            run={() => setTab(key)}
           />
-        )}
+        ))}
+      </nav>
+      <div className="settings-body">
+        <div className="row settings-heading">
+          <h2 className="grow" id="settings-title">
+            {tr(settingsTabs.find(([key]) => key === tab)![1])}
+          </h2>
+          <Action action="close" icon="X" title="关闭" run={close} />
+        </div>
+        <div
+          className="settings-panel"
+          ref={panel}
+          role="region"
+          aria-labelledby="settings-title"
+        >
+          <div hidden={tab !== "model"}>
+            <label>
+              {tr("OpenAI 兼容接口")}
+              <Input
+                id="base"
+                defaultValue={db.base}
+                aria-invalid={!!error}
+                onChange={() => setError("")}
+              />
+            </label>
+            {error && <p role="alert">{error}</p>}
+            <label>
+              {tr("模型")}
+              <Input id="model" defaultValue={db.model} />
+            </label>
+            <label>
+              API Key
+              <Input
+                id="secret"
+                type="password"
+                autoComplete="off"
+                placeholder={tr("留空保留系统钥匙串中的密钥")}
+              />
+            </label>
+            <p>{tr("此接口用于 AI 问答、摘要和字幕翻译。")}</p>
+            <div className="row wrap">
+              <Action
+                action="forget"
+                icon="Trash2"
+                className="danger"
+                label={forget ? "确认删除密钥" : "删除当前接口密钥"}
+                run={async () => {
+                  if (!forget) {
+                    setForget(true);
+                    return;
+                  }
+                  await api("secret", { base: db.base });
+                  setForget(false);
+                  if (panel.current) field("secret").value = "";
+                  toast("密钥已删除");
+                }}
+              />
+              {forget && (
+                <Action
+                  action="cancelForget"
+                  label="取消"
+                  run={() => setForget(false)}
+                />
+              )}
+            </div>
+          </div>
+          <div hidden={tab !== "interface"}>
+            <fieldset>
+              <legend>{tr("界面语言")}</legend>
+              {["简体中文", "繁體中文", "English", "日本語"].map((name, i) => (
+                <label className="settings-choice" key={name}>
+                  <input
+                    type="radio"
+                    name="lang"
+                    checked={lang === i}
+                    onChange={() => setLang(i)}
+                  />
+                  {name}
+                </label>
+              ))}
+            </fieldset>
+          </div>
+          <div hidden={tab !== "playback"}>
+            <label>
+              {tr("播放语言")}{" "}
+              <select id="defaultLanguage" defaultValue={playLanguage()}>
+                {playbackLanguages.map(({ value, label }) => (
+                  <option key={value} value={value}>
+                    {tr(label)}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <p>
+              译音默认 {defaultVoiceRate}{" "}
+              倍速。优先使用已有字幕，无字幕时从播放处开始分段识别。准备期间保留原声，混音时原声音量降至
+              18%。
+            </p>
+            <LiveModels
+              active={tab === "playback"}
+              voices={voices}
+              onChange={setVoices}
+            />
+          </div>
+
+          <div hidden={tab !== "translation"}>
+            <fieldset>
+              <legend>{tr("翻译方式")}</legend>
+              {[
+                ["local", "本地英译中", "Mozilla · 离线翻译，字幕保留在本机。"],
+                ["Google", "Google", "将字幕文本发送至 Google 翻译。"],
+                ["AI", "AI", "使用语言模型设置中的接口翻译字幕。"],
+              ].map(([value, title, description]) => (
+                <label className="settings-choice" key={value}>
+                  <input
+                    type="radio"
+                    name="translator"
+                    checked={translator === value}
+                    onChange={() => setTranslator(value)}
+                  />
+                  <span>
+                    {tr(title)}
+                    <small>{tr(description)}</small>
+                  </span>
+                </label>
+              ))}
+            </fieldset>
+          </div>
+          <div hidden={tab !== "speech"}>
+            <div className="tool-status">
+              {modelInfo?.engine ? (
+                <ModelManager />
+              ) : (
+                <p>{!modelInfo ? "正在读取模型状态…" : "缺少 CrispASR 引擎"}</p>
+              )}
+            </div>
+            <label>
+              {tr("本地 Whisper 模型")}
+              <Input id="whisper" defaultValue={db.whisper} />
+            </label>
+            <label>
+              {tr("云端转写模型")}
+              <Input id="cloud" defaultValue={db.cloud || "whisper-1"} />
+            </label>
+
+            <p>{tr("本地 Whisper 需要安装 whisper 和 ffmpeg。")}</p>
+          </div>
+          <div hidden={tab !== "tools"}>
+            <div className="tool-status">
+              <strong>YouTube · yt-dlp</strong>
+              <p>
+                {tools?.Source
+                  ? tools.Source +
+                    " · " +
+                    (tools.Node
+                      ? "Node.js 可用"
+                      : "未检测到 Node.js，部分视频可能不可用")
+                  : "未检测到解析器。可使用内置解析器的 macOS 应用，或在终端执行 brew install yt-dlp。"}
+              </p>
+            </div>
+            <h3>{tr("离线下载")}</h3>
+            <p>
+              离线媒体占用 {(bytes / 1048576).toFixed(1)}{" "}
+              MB，可在离线下载逐集删除。
+            </p>
+          </div>
+        </div>
+        <div className="row settings-actions">
+          <Action action="cancel" label="取消" run={close} />
+          <Action
+            action="apply"
+            icon="Check"
+            label="保存"
+            variant="primary"
+            run={apply}
+          />
+        </div>
       </div>
-      <label>
-        OpenAI 兼容接口
-        <Input id="base" defaultValue={db.base} />
-      </label>
-      <label>
-        {tr("模型")}
-        <Input id="model" defaultValue={db.model} />
-      </label>
-      <label>
-        API Key
-        <Input
-          id="secret"
-          type="password"
-          placeholder="留空保留系统钥匙串中的密钥"
-        />
-      </label>
-      <label>
-        {tr("本地 Whisper 模型")}
-        <Input id="whisper" defaultValue={db.whisper} />
-      </label>
-      <label>
-        {tr("云端转写模型")}
-        <Input id="cloud" defaultValue={db.cloud || "whisper-1"} />
-      </label>
-      <div className="tool-status">
-        <label>
-          {tr("播放语言")}{" "}
-          <select id="defaultLanguage" defaultValue={playLanguage()}>
-            {playbackLanguages.map(({ value, label }) => (
-              <option key={value} value={value}>
-                {tr(label)}
-              </option>
-            ))}
-          </select>
-        </label>
-        <p>
-          译音默认 {defaultVoiceRate}{" "}
-          倍速。优先使用已有字幕，无字幕时从播放处开始分段识别。准备期间保留原声，混音时原声音量降至
-          18%。
-        </p>
-        <LiveModels voices={voices} onChange={setVoices} />
-      </div>
-      {tr("字幕翻译")}{" "}
-      <select id="translator" defaultValue={db.translator}>
-        <option value="local">{tr("本地英译中")} · Mozilla</option>
-        <option>Google</option>
-        <option>AI</option>
-      </select>
-      <p>
-        Google 翻译及 AI 功能会把文本发送给对应服务。仅 Whisper 需要本机安装
-        whisper 和 ffmpeg。
-      </p>
-      <div className="tool-status">
-        <strong>YouTube · yt-dlp</strong>
-        <p>
-          {tools?.Source
-            ? tools.Source +
-              " · " +
-              (tools.Node
-                ? "Node.js 可用"
-                : "未检测到 Node.js，部分视频可能不可用")
-            : "未检测到解析器。可使用内置解析器的 macOS 应用，或在终端执行 brew install yt-dlp。"}
-        </p>
-      </div>
-      <p>
-        离线媒体占用 {(bytes / 1048576).toFixed(1)} MB，可在离线下载逐集删除。
-      </p>
-      <div className="row">
-        <Action
-          action="apply"
-          icon="Check"
-          label="保存"
-          variant="primary"
-          run={apply}
-        />
-        <Action
-          action="forget"
-          icon="Trash2"
-          label="删除当前接口密钥"
-          run={async () => {
-            close();
-            await api("secret", { base: db.base });
-            toast("密钥已删除");
-          }}
-        />
-      </div>
-    </>
+    </div>
   );
 }
 export function settings() {

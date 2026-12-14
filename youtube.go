@@ -122,6 +122,19 @@ func runExtractor(ctx context.Context, raw string, flat bool) (video, error) {
 	ctx, cancel := context.WithTimeout(ctx, 90*time.Second)
 	defer cancel()
 	args := []string{"--ignore-config", "-J", "--no-warnings", "--socket-timeout", "15", "--retries", "2", "--extractor-retries", "2"}
+	target := raw
+	if strings.HasPrefix(raw, "ytsearch24:") {
+		target = "https://www.youtube.com/results"
+	}
+	if u, err := url.Parse(target); err == nil {
+		if p, configured := systemProxy(u); configured {
+			addr := ""
+			if p != nil {
+				addr = p.String()
+			}
+			args = append(args, "--proxy", addr)
+		}
+	}
 	if info.Node {
 		args = append(args, "--js-runtimes", "node")
 	}
