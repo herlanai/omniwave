@@ -72,8 +72,7 @@ export function VoicePicker({
   );
 }
 
-// A preview has its own lifetime. Closing settings or changing the draft
-// cancels pending synthesis and releases the clip without changing preferences.
+// Closing either dialog or changing voices cancels the preview and releases the clip.
 function Preview({
   engine,
   voice,

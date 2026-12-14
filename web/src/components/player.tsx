@@ -1,6 +1,14 @@
 import { EpisodeBadges } from "@/components/episode-badges";
 import { startRollingTranslation } from "@/lib/rolling-translation";
-import { startDubbing, setOriginalVolume } from "@/lib/dubbing";
+import { playbackWindow } from "@/lib/captions";
+import type { Detail } from "@/lib/types";
+import {
+  startDubbing,
+  setOriginalVolume,
+  playLanguage,
+  setDubbing,
+  playbackLanguages,
+} from "@/lib/dubbing";
 import {
   useLayoutEffect,
   useEffect,
@@ -9,6 +17,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import { Action, Thumb } from "./controls";
+import { VoicePicker } from "./voice-picker";
 import { Icon } from "./icons";
 import { Input } from "./ui/input";
 import {
@@ -63,6 +72,76 @@ export function exitEmbed() {
 }
 function episode() {
   go(app.current ? "/episode" : "/");
+}
+function BufferStatus({ detail }: { detail: Detail }) {
+  useSyncExternalStore(subscribeClock, clockRevision);
+  const { next } = playbackWindow(
+    detail.lines,
+    playhead() - (detail.delay || 0),
+  );
+  if (!next.length) return null;
+  const missing = next.findIndex((c) => !c.zh);
+  return (
+    <>
+      {" "}
+      · {tr("已预译")} {missing < 0 ? next.length : missing}/{next.length}
+    </>
+  );
+}
+
+const languageIcons = {
+  original: "Headphones",
+  zh: "Mic",
+  mix: "AudioLines",
+} as const;
+function PlaybackLanguage() {
+  const { detail, dubStatus, rolling } = useSession();
+  const selected = playLanguage();
+  const status =
+    db.dub && detail
+      ? dubStatus || "正在准备中文配音"
+      : rolling
+        ? "边播边译"
+        : "本地英译中";
+  return (
+    <div className="playback-language">
+      {playbackLanguages.map(({ value, label }) => (
+        <Action
+          key={value}
+          action="setLanguage"
+          n={value}
+          title={label}
+          icon={languageIcons[value]}
+          variant={selected === value ? "active" : "default"}
+          aria-pressed={selected === value}
+          run={() => {
+            if (selected !== value)
+              setDubbing(value !== "original", value === "mix");
+          }}
+        >
+          <span className="grow">{tr(label)}</span>
+          {selected === value && <Icon name="Check" />}
+        </Action>
+      ))}
+      <VoicePicker
+        key={selected}
+        engine={db.mlx ? "mlx" : "light"}
+        voices={db.voices ?? {}}
+        onChange={(voices) => {
+          db.voices = voices;
+          save();
+          publish();
+        }}
+      />
+      <div className="row">
+        <small className="grow" role="status">
+          {tr(status)}
+          {detail && (db.dub || rolling) && <BufferStatus detail={detail} />}
+        </small>
+        <Action action="done" label="完成" variant="primary" run={close} />
+      </div>
+    </div>
+  );
 }
 function Timer() {
   const { timer } = useSession();
@@ -351,9 +430,9 @@ export function Footer() {
       : yt.rates;
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
+      if (app.dialog) return;
       if (e.key === "Escape") return dock.classList.remove("wide");
       if (
-        app.dialog ||
         e.metaKey ||
         e.ctrlKey ||
         e.altKey ||
@@ -509,6 +588,15 @@ export function Footer() {
             if (yt) yt.setVolume(e.currentTarget.valueAsNumber);
             else setOriginalVolume(e.currentTarget.valueAsNumber);
           }}
+        />
+        <Action
+          action="playLanguage"
+          icon="Languages"
+          title="播放语言"
+          aria-label={tr("播放语言")}
+          aria-haspopup="dialog"
+          variant={dub ? "active" : "default"}
+          run={() => modal("播放语言", <PlaybackLanguage />)}
         />
         <Action action="episode" icon="Captions" title="字幕" run={episode} />
         {yt && (

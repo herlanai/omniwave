@@ -14,6 +14,11 @@ export function setOriginalVolume(value: number) {
     media.volume = value * mixGain;
   } else media.volume = value;
 }
+export const playbackLanguages = [
+  { value: "original", label: "原声" },
+  { value: "zh", label: "中文配音" },
+  { value: "mix", label: "中英混音" },
+] as const;
 export function playLanguage() {
   return db.dub ? (db.mix ? "mix" : "zh") : "original";
 }

@@ -53,6 +53,8 @@ AI 开发者访谈|AI 開發者訪談|AI interviews|AI 開発者対談
 倍速|倍速|Playback speed|再生速度
 直连|直連|Direct|直接再生
 播放语言|播放語言|Audio language|再生言語
+关闭|關閉|Close|閉じる
+完成|完成|Done|完了
 配音音色|配音音色|Voice|音声
 试听|試聽|Preview|試聴
 取消试听|取消試聽|Cancel|キャンセル

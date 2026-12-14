@@ -20,7 +20,11 @@ import {
 import { api, client, fetchFeed, modelOptions } from "@/lib/api";
 import { outlineXML, parseList, type Subscription } from "@/lib/subscriptions";
 import { tr } from "@/lib/locale";
-import { defaultVoiceRate, playLanguage } from "@/lib/dubbing";
+import {
+  defaultVoiceRate,
+  playLanguage,
+  playbackLanguages,
+} from "@/lib/dubbing";
 import { concurrent, pickLocal, search, subscribe } from "@/lib/library";
 export function DialogHost() {
   const { dialog } = useSession();
@@ -32,12 +36,19 @@ export function DialogHost() {
     } else if (el.open) el.close();
   }, [dialog]);
   return (
-    <dialog ref={ref} id="dialog" onCancel={close}>
+    <dialog
+      ref={ref}
+      id="dialog"
+      aria-labelledby="dialog-title"
+      onCancel={close}
+    >
       {dialog && (
         <div key={dialog.id} style={{ display: "contents" }}>
           <div className="row">
-            <h2 className="grow">{tr(dialog.title)}</h2>
-            <Action action="close" icon="X" run={close} />
+            <h2 className="grow" id="dialog-title">
+              {tr(dialog.title)}
+            </h2>
+            <Action action="close" icon="X" title="关闭" run={close} />
           </div>
           <br />
           {dialog.content}
@@ -305,9 +316,11 @@ function Settings() {
         <label>
           {tr("播放语言")}{" "}
           <select id="defaultLanguage" defaultValue={playLanguage()}>
-            <option value="original">{tr("原声")}</option>
-            <option value="zh">{tr("中文配音")}</option>
-            <option value="mix">{tr("中英混音")}</option>
+            {playbackLanguages.map(({ value, label }) => (
+              <option key={value} value={value}>
+                {tr(label)}
+              </option>
+            ))}
           </select>
         </label>
         <p>

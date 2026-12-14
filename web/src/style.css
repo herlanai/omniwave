@@ -1510,16 +1510,31 @@ footer > .youtube-tools {
   }
 }
 
-.dub-control {
-  margin: 8px 0;
-  flex-wrap: wrap;
-  font-size: 13px;
+dialog:has(.playback-language) {
+  width: min(400px, 92vw);
+  padding: 20px;
 }
-.dub-control select {
+.playback-language {
+  display: grid;
+  gap: 4px;
+}
+.playback-language > button {
+  padding: 13px 14px;
+  gap: 12px;
+  border-radius: 12px;
+}
+.playback-language .voice-picker {
+  margin: 10px 0;
+  padding: 14px 0;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+}
+.playback-language .voice-picker select {
+  background: #f0f4ff;
   color: var(--accent);
-  background: var(--selected);
-  font-weight: 600;
+  padding: 8px;
+  border-radius: 9px;
 }
-.dub-control small {
-  color: var(--muted);
+.youtube-tools #speed {
+  max-width: 76px;
 }

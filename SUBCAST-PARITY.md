@@ -1,4 +1,4 @@
-# OmniWave 0.5.6 与 SubCast 的功能对照
+# OmniWave 0.5.8 与 SubCast 的功能对照
 
 2026-12-14 对照 [SubCast 0622138](https://github.com/joeseesun/subcast/tree/062213847f1decbd14e874d0a30c87dbe8a59c53) 的 README、[桌面组件目录](https://github.com/joeseesun/subcast/tree/062213847f1decbd14e874d0a30c87dbe8a59c53/src/components) 和公开 CLI 功能。本文按用户任务记录覆盖程度。上游服务、付费模型和发行基础设施未接入测试。
 
