@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="zh-CN">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <meta
+    http-equiv="Content-Security-Policy"
+    content="default-src 'self'; img-src 'self' https: http: data: blob:; media-src 'self' https: http: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'"
+  />
+  <title>OmniCast</title>
+  <link rel="icon" href="logo.svg" />
+  <link rel="stylesheet" href="style.css" />
+  <body>
+    <aside>
+      <strong
+        ><img src="logo.svg" alt="" width="38" height="38" />OmniCast</strong
+      >
+      <nav id="nav"></nav>
+      <div class="line"></div>
+      <div class="row small">
+        我的订阅<span class="grow"></span
+        ><button
+          data-a="manage"
+          data-i="Library"
+          title="导入与导出订阅"
+        ></button
+        ><button data-a="add" data-i="Plus" title="添加订阅"></button>
+      </div>
+      <div id="subs"></div>
+      <button data-a="stats" data-i="AudioLines">收听统计</button>
+      <button data-a="settings" data-i="Settings">设置</button>
+    </aside>
+    <main>
+      <header>
+        <button data-a="back" data-i="ChevronLeft" title="返回"></button>
+        <form id="search">
+          <select id="searchKind" aria-label="搜索范围">
+            <option value="podcast">播客</option>
+            <option value="yt">YouTube</option></select
+          ><i data-i="Search"></i
+          ><input
+            id="query"
+            placeholder="搜索播客，或粘贴 RSS、YouTube、小宇宙链接"
+            required
+          />
+        </form>
+        <span class="grow"></span
+        ><button data-a="refresh" data-i="RefreshCw" title="更新订阅"></button
+        ><button data-a="add" class="primary" data-i="Plus">添加订阅</button>
+      </header>
+      <div id="importStatus" role="status" hidden></div>
+      <section id="view"></section>
+    </main>
+    <footer>
+      <button id="now" data-a="episode"></button>
+      <div class="transport">
+        <div class="row">
+          <button data-a="prev" data-i="SkipBack" title="上一集"></button
+          ><button data-a="rew" data-i="RotateCcw" title="后退 15 秒"></button
+          ><button id="toggle" data-a="toggle" title="播放 / 暂停"></button
+          ><button data-a="fwd" data-i="RotateCw" title="前进 15 秒"></button
+          ><button data-a="next" data-i="SkipForward" title="下一集"></button>
+        </div>
+        <div class="row">
+          <time id="pos">00:00</time
+          ><input id="seek" type="range" min="0" max="100" value="0" /><time
+            id="total"
+            >00:00</time
+          >
+        </div>
+      </div>
+      <div class="row right">
+        <button
+          id="showVideo"
+          hidden
+          data-a="showVideo"
+          data-i="CirclePlay"
+          title="显示视频"
+        ></button>
+        <button
+          data-a="timer"
+          data-i="Clock3"
+          id="timer"
+          title="睡眠定时"
+        ></button>
+        <button data-a="playlist" data-i="ListMusic" title="播放队列"></button>
+        <select id="speed" aria-label="倍速"></select
+        ><i data-i="Volume2"></i
+        ><input
+          id="volume"
+          aria-label="音量"
+          type="range"
+          min="0"
+          max="1"
+          step=".01"
+          value="1"
+        /><button data-a="episode" data-i="Captions" title="字幕"></button>
+      </div>
+    </footer>
+    <div id="dock" hidden>
+      <video playsinline id="media" controls></video>
+      <div id="videoCaption"></div>
+      <div class="videoButtons">
+        <button data-a="videoSize" title="切换视频大小">⤢</button
+        ><button data-a="hideVideo" data-i="X" title="收起视频"></button>
+      </div>
+    </div>
+    <input hidden type="file" id="localFile" accept="audio/*,video/*" />
+    <dialog id="dialog"></dialog>
+    <div id="toast" hidden></div>
+    <script src="icons.js"></script>
+    <script src="captions.js"></script>
+    <script src="locale.js"></script>
+    <script src="asr.js"></script>
+    <script src="learning.js"></script>
+    <script src="playback.js"></script>
+    <script src="library.js"></script>
+    <script src="app.js"></script>
+    <script src="study.js"></script>
+  </body>
+</html>

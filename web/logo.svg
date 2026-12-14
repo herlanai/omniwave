@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 256 256" fill="none">
+  <title>OmniCast</title>
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2=".82" y2="1">
+      <stop stop-color="#edf9ff"/><stop offset=".48" stop-color="#c9dfff"/><stop offset="1" stop-color="#a7b9ff"/>
+    </linearGradient>
+    <radialGradient id="planet" cx=".24" cy=".21" r=".88">
+      <stop stop-color="#fff"/><stop offset=".3" stop-color="#dcf5ff"/><stop offset=".65" stop-color="#9bd3ff"/><stop offset=".86" stop-color="#71a6ff"/><stop offset="1" stop-color="#496bfa"/>
+    </radialGradient>
+    <linearGradient id="band" x1=".1" y1=".15" x2=".86" y2=".65">
+      <stop stop-color="#58c7ff"/><stop offset=".5" stop-color="#3289ff"/><stop offset="1" stop-color="#374edb"/>
+    </linearGradient>
+    <linearGradient id="cup" x1="0" y1="0" x2=".7" y2="1">
+      <stop stop-color="#65caff"/><stop offset=".43" stop-color="#338bff"/><stop offset="1" stop-color="#374ee4"/>
+    </linearGradient>
+    <linearGradient id="shell">
+      <stop stop-color="#fff"/><stop offset=".4" stop-color="#e2f4ff"/><stop offset="1" stop-color="#7ab7ff"/>
+    </linearGradient>
+    <radialGradient id="moon" cx=".2" cy=".22" r=".88">
+      <stop stop-color="#fffbd3"/><stop offset=".55" stop-color="#ffda7e"/><stop offset="1" stop-color="#ff934f"/>
+    </radialGradient>
+    <linearGradient id="sound" x1=".5" y1="0" x2=".5" y2="1">
+      <stop stop-color="#398aff"/><stop offset="1" stop-color="#2451db"/>
+    </linearGradient>
+    <radialGradient id="shade">
+      <stop stop-color="#3b5ee5" stop-opacity=".46"/><stop offset="1" stop-color="#3b5ee5" stop-opacity="0"/>
+    </radialGradient>
+    <path id="star" d="M0-11C1-4 3-1 10 0 3 1 1 4 0 11-1 4-3 1-10 0-3-1-1-4 0-11Z"/>
+    <g id="ear">
+      <rect x="-94" y="-24" width="35" height="72" rx="16" fill="#2b43c6"/>
+      <rect x="-101" y="-25" width="33" height="72" rx="16" fill="url(#cup)"/>
+      <rect x="-107" y="-16" width="22" height="54" rx="11" fill="url(#shell)"/>
+      <path d="M-101 -5V17" stroke="#fff" stroke-width="3.2" stroke-linecap="round"/>
+    </g>
+  </defs>
+  <rect x="1" y="1" width="254" height="254" rx="57" fill="url(#sky)" stroke="#b1ccff" stroke-width="2"/>
+  <ellipse cx="134" cy="208" rx="87" ry="26" fill="url(#shade)"/>
+  <use href="#star" x="34" y="39" fill="#fff"/>
+  <use href="#star" x="211" y="44" fill="#508aff"/>
+  <use href="#star" x="213" y="195" fill="#fff"/>
+  <circle cx="44" cy="221" r="3.5" fill="white"/>
+  <g>
+    <path d="M13.03 188.45C4 166 11 126 25 104C65 46 232 56 242.97 95.55" stroke="white" stroke-width="2.3" opacity=".88"/>
+    <circle cx="18" cy="118" r="11" fill="url(#moon)"/>
+  </g>
+  <g transform="translate(128 139) rotate(-18)">
+    <path d="M-88 0v-22a88 88 0 0 1 176 0V0" stroke="#2e4bcf" stroke-width="21"/>
+    <path d="M-90 0v-22a90 90 0 0 1 180 0V0" stroke="url(#band)" stroke-width="15"/>
+    <path d="M-94-22a94 94 0 0 1 151-74.7" stroke="#c1f1ff" stroke-width="2.8" stroke-linecap="round"/>
+    <circle r="79" fill="url(#planet)"/>
+    <g stroke="white" stroke-width="1.25" opacity=".5">
+      <ellipse rx="50" ry="78.5"/><ellipse rx="19" ry="78.5"/>
+      <ellipse rx="78.5" ry="24"/><ellipse cy="-39" rx="65.5" ry="19"/><ellipse cy="39" rx="65.5" ry="19"/>
+    </g>
+    <path d="M-32 -6V6M-16 -19V19M0 -31V31M16 -17V17M32 -6V6" stroke="url(#sound)" stroke-width="10.5" stroke-linecap="round"/>
+    <use href="#ear"/><use href="#ear" transform="scale(-1 1)"/>
+  </g>
+  <g transform="translate(128 142) rotate(-22)">
+    <path d="M-124 0a124 37 0 0 0 248 0" stroke="white" stroke-width="3.2" stroke-linecap="round"/>
+    <circle cx="91" cy="25.1" r="5.6" fill="white"/>
+  </g>
+</svg>

@@ -1,0 +1,32 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")/.."
+app="dist/OmniCast.app"
+./scripts/prepare-youtube.sh
+mkdir -p "$app/Contents/Helpers"
+cp dist/tools/yt-dlp "$app/Contents/Helpers/yt-dlp"
+mkdir -p "$app/Contents/MacOS"
+mkdir -p "$app/Contents/Resources"
+cp assets/OmniCast.icns "$app/Contents/Resources/"
+./scripts/prepare-asr.sh
+engine=dist/tools/crispasr-macos-arm64
+cp "$engine/crispasr" "$engine/libc2pa_c.dylib" "$app/Contents/Helpers/"
+mkdir -p "$app/Contents/Resources/CrispASR"
+cp "$engine/LICENSE" "$engine/THIRD_PARTY_NOTICES.txt" "$app/Contents/Resources/CrispASR/"
+go build -trimpath -ldflags="-s -w" -o "$app/Contents/MacOS/OmniCast" .
+cat > "$app/Contents/Info.plist" <<'PLIST'
+<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict>
+<key>CFBundleExecutable</key><string>OmniCast</string>
+<key>CFBundleIdentifier</key><string>ai.herlan.omnicast</string>
+<key>CFBundleIconFile</key><string>OmniCast.icns</string>
+<key>CFBundleName</key><string>OmniCast</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>CFBundleShortVersionString</key><string>0.4.0</string>
+<key>CFBundleVersion</key><string>5</string>
+<key>NSHighResolutionCapable</key><true/>
+<key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>
+</dict></plist>
+PLIST
+codesign --force --sign - "$app"
+codesign --verify --deep --strict "$app"
