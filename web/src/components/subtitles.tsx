@@ -6,6 +6,7 @@ import {
   db,
   fmt,
   modal,
+  previewLines,
   publish,
   save,
   saveDetail,
@@ -140,8 +141,11 @@ function Engine({ d, e }: { d: Detail; e: Episode }) {
             自动翻译为中文
           </label>
           <small>
-            开启后，字幕文本将发送到
-            {db.translator === "AI" ? db.base : " Google 翻译"}。
+            {db.translator === "local" || db.dub
+              ? "使用内置英中翻译模型，字幕文本留在本机。"
+              : "开启后，字幕文本将发送到" +
+                (db.translator === "AI" ? db.base : " Google 翻译") +
+                "。"}
           </small>
           {!app.source ? (
             app.playbackError || e.YouTube ? null : (
@@ -259,6 +263,7 @@ export function Subtitles({ d, e }: { d: Detail; e: Episode }) {
     const lines = parseCaptions(await file.text());
     if (!lines.length) throw Error("未识别出时间轴");
     d.delay = 0;
+    app.rolling = false;
     d.lines = lines;
     saveDetail(e.URL, d);
     if (app.detail === d) {
@@ -339,12 +344,34 @@ export function Subtitles({ d, e }: { d: Detail; e: Episode }) {
             />
             {!task && (
               <>
-                <Action
-                  action="translate"
-                  icon="Languages"
-                  label="翻译"
-                  run={() => runSubtitleTask(false)}
-                />
+                {previewLines.has(d.lines) ? (
+                  <small>实时字幕 · 仅本次播放</small>
+                ) : (
+                  <>
+                    {!db.dub && (
+                      <Action
+                        action="translate"
+                        icon="Languages"
+                        variant={app.rolling ? "active" : "default"}
+                        label={app.rolling ? "停止随播翻译" : "边播边译"}
+                        title={
+                          app.rolling
+                            ? "停止随播翻译"
+                            : "从播放位置开始，提前翻译 10 条"
+                        }
+                        run={() => {
+                          app.rolling = !app.rolling;
+                          publish();
+                        }}
+                      />
+                    )}
+                    <Action
+                      action="translateAll"
+                      label="翻译整集"
+                      run={() => runSubtitleTask(false)}
+                    />
+                  </>
+                )}
                 <Action
                   action="enginePanel"
                   icon="Mic"

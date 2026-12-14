@@ -27,7 +27,9 @@ import (
 const productName = "OmniWave"
 
 type service struct {
+	voices         voiceCatalog
 	jobs           sync.Map
+	live           liveEngine
 	modelLock      sync.Mutex
 	dir            string
 	keyringService string
@@ -104,9 +106,11 @@ func runDesktop() {
 func id(key string) string { return fmt.Sprintf("%x", sha256.Sum256([]byte(key))) }
 
 type request struct {
+	Voice                                         string
 	Key, URL, AudioURL, Text, Model, Base, Secret string
 	ETag, LastModified                            string
 	Keys                                          []string
+	Start                                         float64
 	data                                          json.RawMessage
 }
 
@@ -170,7 +174,7 @@ func (s *service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	var result any
 	switch op {
-	case "translate", "translateAI":
+	case "translate", "translateAI", "liveTranslate", "liveWindow", "narrate":
 		// The desktop host normally ends writes after 20s. A local AI model
 		// may need longer on its first request.
 		_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(125 * time.Second))
@@ -207,11 +211,15 @@ func (s *service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			}
 			return
 		}
-	case "installModel", "download", "asr", "ai", "feed", "youtube", "captions", "search", "channelSearch":
+	case "installLive", "installModel", "download", "asr", "ai", "feed", "youtube", "captions", "search", "channelSearch":
 		s.log.Info().Str("operation", op).Msg("started")
 		token := rand.Text()
 		ch := make(chan outcome, 1)
-		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Hour)
+		timeout := 2 * time.Hour
+		if op == "installLive" {
+			timeout = 24 * time.Hour
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), timeout)
 		job := &task{done: ch, cancel: cancel}
 		s.jobs.Store(token, job)
 		go func() {
@@ -234,9 +242,13 @@ func (s *service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), 422)
 		return
 	}
-	if png, ok := result.([]byte); ok {
-		w.Header().Set("Content-Type", "image/png")
-		w.Write(png)
+	if data, ok := result.([]byte); ok {
+		if op == "narrate" {
+			w.Header().Set("Content-Type", "audio/wav")
+		} else {
+			w.Header().Set("Content-Type", "image/png")
+		}
+		w.Write(data)
 		return
 	}
 	writeJSON(w, http.StatusOK, result)

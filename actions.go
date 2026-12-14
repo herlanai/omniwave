@@ -22,6 +22,18 @@ import (
 func (s *service) run(ctx context.Context, op string, q request) (any, error) {
 	path := filepath.Join(s.dir, id(q.Key))
 	switch op {
+	case "liveInfo":
+		return s.liveInfo(), nil
+	case "installLive":
+		return nil, s.installLive(ctx)
+	case "liveWindow":
+		return s.liveWindow(ctx, q)
+	case "liveTranslate":
+		return s.liveCall(ctx, "mt", q.Text, "")
+	case "voices":
+		return map[string][]voiceOption{"light": s.voices.system(ctx, true).options, "mlx": mlxVoices}, nil
+	case "narrate":
+		return s.narrate(ctx, q)
 	case "export":
 		home, err := os.UserHomeDir()
 		if err != nil {

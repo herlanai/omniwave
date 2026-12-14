@@ -51,6 +51,7 @@ export interface CaptionStyle {
   opacity: number;
   visible: boolean;
 }
+export type VoiceChoices = { light?: string; mlx?: string };
 export interface Library {
   feeds: Feed[];
   welcomeDismissed?: boolean;
@@ -66,6 +67,10 @@ export interface Library {
   cloud?: string;
   engine?: string;
   translator: string;
+  dub?: boolean;
+  mix?: boolean;
+  mlx?: boolean;
+  voices?: VoiceChoices;
   lang?: number;
   autoZh?: boolean;
   rate?: number;

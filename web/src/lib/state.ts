@@ -54,6 +54,10 @@ export const app = {
   task: null as SubtitleTask | null,
   source: "",
   audioSource: "",
+  loadingCaptions: false,
+  rolling: false,
+  dubStatus: "",
+  liveInstall: { pending: false, token: "", message: "" },
   channelURL: "",
   playbackError: "",
   tab: "字幕",
@@ -122,12 +126,16 @@ export function fmt(x: number) {
     .map((n) => String(n).padStart(2, "0"))
     .join(":");
 }
+export const previewLines = new WeakSet<Detail["lines"]>();
 let writes = Promise.resolve();
 export function save(key = "library", data: unknown = db) {
   return enqueueSave(key, data);
 }
 function enqueueSave(key: string, data: unknown, afterWrite?: () => void) {
-  const snapshot = structuredClone(data);
+  const detail = data as Detail | undefined;
+  const snapshot = structuredClone(
+    detail && previewLines.has(detail.lines) ? { ...detail, lines: [] } : data,
+  );
   return (writes = writes
     .then(async () => {
       await api("save", { key, data: snapshot });
@@ -136,7 +144,9 @@ function enqueueSave(key: string, data: unknown, afterWrite?: () => void) {
     .catch((e) => toast("保存失败 " + message(e))));
 }
 export function saveDetail(key: string, detail: Detail) {
-  const available = detail.lines.some((line) => line.text.trim());
+  const available =
+    !previewLines.has(detail.lines) &&
+    detail.lines.some((line) => line.text.trim());
   return enqueueSave(key, detail, () => rememberCaptions(key, available));
 }
 export async function initialize() {

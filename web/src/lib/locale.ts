@@ -51,6 +51,24 @@ AI 开发者访谈|AI 開發者訪談|AI interviews|AI 開発者対談
 订阅迁移|訂閱轉移|Transfer subscriptions|購読の移行
 播放队列|播放佇列|Play queue|再生キュー
 倍速|倍速|Playback speed|再生速度
+直连|直連|Direct|直接再生
+播放语言|播放語言|Audio language|再生言語
+配音音色|配音音色|Voice|音声
+试听|試聽|Preview|試聴
+取消试听|取消試聽|Cancel|キャンセル
+停止试听|停止試聽|Stop|停止
+原声|原聲|Original audio|オリジナル
+中英混音|中英混音|Mandarin + original|中国語と原音
+中文配音|中文配音|Mandarin dub|中国語吹き替え
+本地英译中|本機英譯中|Offline English to Chinese|英語から中国語へ（端末内）
+正在准备中文配音|正在準備中文配音|Preparing Mandarin audio|中国語音声を準備中
+中文配音中|中文配音中|Playing Mandarin audio|中国語音声を再生中
+中文配音已就绪|中文配音已就緒|Mandarin audio ready|中国語音声の準備完了
+正在本地识别语音|正在本機辨識語音|Transcribing locally|端末で文字起こし中
+正在本地翻译|正在本機翻譯|Translating locally|端末で翻訳中
+正在合成中文|正在合成中文|Preparing speech|音声合成中
+正在获取字幕|正在取得字幕|Loading subtitles|字幕を取得中
+等待下一句|等待下一句|Waiting for next line|次の字幕を待機中
 音量|音量|Volume|音量
 静音|靜音|Mute|ミュート
 取消静音|取消靜音|Unmute|ミュート解除
@@ -67,6 +85,11 @@ AI 导读|AI 導讀|AI overview|AI 要約
 跟随中|跟隨中|Following|追従中
 跟随播放|跟隨播放|Follow|追従
 翻译|翻譯|Translate|翻訳
+边播边译|邊播邊譯|Translate as you play|再生しながら翻訳
+停止随播翻译|停止隨播翻譯|Stop live translation|逐次翻訳を停止
+翻译整集|翻譯整集|Translate all|全編を翻訳
+从播放位置开始，提前翻译 10 条|從播放位置開始，提前翻譯 10 條|Translate 10 cues from the playhead|再生位置から字幕を10件先読みして翻訳
+已预译|已預譯|Translated ahead|先読み翻訳済み
 本地转写|本機轉錄|Local ASR|端末で文字起こし
 云端转写|雲端轉錄|Cloud ASR|クラウド文字起こし
 导入|匯入|Import|取込

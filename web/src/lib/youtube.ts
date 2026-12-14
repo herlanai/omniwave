@@ -8,12 +8,15 @@ interface Session {
   readonly ready: boolean;
   readonly playing: boolean;
   rates: number[];
+  playDirectVideo?: () => void;
   rate: number;
   volume: number;
   muted: boolean;
   setRate: (rate: number) => void;
   setVolume: (volume: number) => void;
   toggleMute: () => void;
+  setNarrating: (active: boolean, gain?: number) => void;
+  buffering: boolean;
   seek: (seconds: number, resume?: boolean) => void;
   play: () => void;
   pause: () => void;
@@ -99,12 +102,15 @@ export function embedYouTube(
   let saved = start;
   let ready = false;
   let playing = false;
+  let narrating = false,
+    gain = 1;
   function persist() {
     if (session.time === saved) return;
     positions[key] = saved = session.time;
     save("progress", positions);
   }
   function updatePlaying(state: number) {
+    session.buffering = state === 3;
     // Buffering (3) can occur while playing or during a paused seek.
     if (state === 3 || playing === (state === 1)) return;
     playing = state === 1;
@@ -122,7 +128,13 @@ export function embedYouTube(
         (r) => Number.isFinite(r) && r > 0,
       );
       if (rates.includes(1) && rates.join() !== session.rates.join()) {
+        const restore =
+          ready &&
+          db.rate === 1.2 &&
+          !session.rates.includes(1.2) &&
+          rates.includes(1.2);
         session.rates = rates;
+        if (restore) session.setRate(1.2);
         changed = true;
       }
     }
@@ -173,7 +185,12 @@ export function embedYouTube(
       command("addEventListener", "onError");
       command("addEventListener", "onStateChange");
       command("addEventListener", "onPlaybackRateChange");
-      if (db.rate && db.rate !== 1) session.setRate(db.rate);
+      if (
+        db.rate &&
+        db.rate !== 1 &&
+        (db.rate !== 1.2 || session.rates.includes(1.2))
+      )
+        session.setRate(db.rate);
       if (media.volume !== 1)
         command("setVolume", Math.round(media.volume * 100));
       return;
@@ -197,7 +214,13 @@ export function embedYouTube(
       return;
     const video = info.videoData;
     if (video?.video_id && video.video_id !== id) return;
-    updateControls(info);
+    // Ignore the volume we temporarily sent to silence the original track.
+    // A listener can still adjust narration volume from the footer.
+    updateControls(
+      narrating && info.volume !== undefined
+        ? { ...info, volume: undefined }
+        : info,
+    );
     if (current.Title === "YouTube · " + id && video?.title) {
       current.Title = video.title;
       current.show = video.author || "YouTube";
@@ -233,6 +256,14 @@ export function embedYouTube(
     rates: defaultRates,
     volume: media.volume,
     muted: false,
+    buffering: false,
+    setNarrating(active, level = 0) {
+      const next = active ? level : 1;
+      if (!ready || next === gain || youtubeSession !== session) return;
+      narrating = active;
+      gain = next;
+      command("setVolume", Math.round(session.volume * 100 * gain));
+    },
     setRate(rate) {
       if (!ready) return;
       const supported = session.rates.reduce((best, r) =>
@@ -244,7 +275,7 @@ export function embedYouTube(
       if (!ready) return;
       const level = Math.round(volume * 100);
       media.volume = volume;
-      command("setVolume", level);
+      if (gain) command("setVolume", Math.round(level * gain));
       if (level && session.muted) command("unMute");
       updateControls({ volume: level, muted: !level && session.muted });
     },

@@ -90,6 +90,31 @@ test("check origin before extracting a video ID", () => {
     youtubeVideoID("https://youtube.com.example.com/watch?v=abcdefghijk"),
   ).toBeUndefined();
 });
+test("narration silences the iframe without losing the listener's volume", () => {
+  const { emit, frame } = player();
+  const sent = vi
+    .spyOn(frame.contentWindow!, "postMessage")
+    .mockImplementation(() => {});
+  emit("onReady");
+  emit("infoDelivery", { volume: 62, muted: false, playerState: 1 });
+  const session = youtubeSession!;
+  session.setNarrating(true);
+  emit("infoDelivery", { volume: 0 });
+  expect(session.volume).toBe(0.62);
+  session.setVolume(0.43);
+  emit("onStateChange", 3);
+  expect(session.buffering).toBe(true);
+  session.setNarrating(true, 0.18);
+  emit("infoDelivery", { volume: 8 });
+  expect(session.volume).toBe(0.43);
+  session.setVolume(0.5);
+  session.setNarrating(false);
+  const levels = sent.mock.calls
+    .map(([data]) => JSON.parse(String(data)))
+    .filter((c) => c.func === "setVolume")
+    .map((c) => c.args[0]);
+  expect(levels).toEqual([0, 8, 9, 50]);
+});
 
 test("paused iframe seeks update the clock and a new session starts without stale duration", () => {
   const { emit } = player();

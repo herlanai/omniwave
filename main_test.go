@@ -19,6 +19,14 @@ import (
 	"github.com/zalando/go-keyring"
 )
 
+func TestNarrationRejectsEmptyAndOversizedInput(t *testing.T) {
+	for _, input := range []string{"  ", "[[ ]] ", strings.Repeat("x", 4097)} {
+		if _, err := synthesizeMandarin(t.Context(), input, "Tingting"); err == nil {
+			t.Error("unexpected narration for invalid input")
+		}
+	}
+}
+
 func TestCaptionStatus(t *testing.T) {
 	s := testService(t)
 	const key = "https://example.org/ep?a=1&b=2"

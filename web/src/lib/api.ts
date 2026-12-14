@@ -1,15 +1,24 @@
 import { QueryClient, queryOptions } from "@tanstack/react-query";
-import type { Episode, Feed, ModelInfo } from "./types";
+import type { Episode, Feed, ModelInfo, VoiceChoices } from "./types";
 interface Responses {
   feed: Feed | { Unchanged: true };
   youtube: Episode;
   captions: string;
   captionStatus: Record<string, boolean>;
   asr: string;
+  liveWindow: { captions: string; seconds: number; final: boolean };
+  liveTranslate: string;
+  liveInfo: { ready: boolean; uv: boolean };
+  installLive: null;
   asrInfo: ModelInfo;
   tools: { Node: boolean; Source: string };
   storage: Record<string, number>;
   qr: Blob;
+  voices: Record<
+    keyof VoiceChoices,
+    { id: string; label: string; group: string }[]
+  >;
+  narrate: Blob;
   search: string;
   channelSearch: Feed[];
   installModel: null;
@@ -33,9 +42,11 @@ type Request = {
   LastModified?: string;
   url?: string;
   audioURL?: string;
+  start?: number;
   base?: string;
   secret?: string;
   model?: string;
+  voice?: string;
   text?: string;
   data?: unknown;
 };
@@ -60,7 +71,8 @@ export async function api<K extends keyof Responses>(
       signal,
     });
     if (!r.ok) throw Error(await r.text());
-    if (operation === "qr") return (await r.blob()) as Responses[K];
+    if (operation === "qr" || operation === "narrate")
+      return (await r.blob()) as Responses[K];
     const data = await r.json();
     if (r.status !== 202) return data;
     const token = data.key ?? data;

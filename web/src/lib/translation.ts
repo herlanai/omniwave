@@ -1,17 +1,20 @@
 import { api } from "./api";
 import { activeCue } from "./captions";
-import { db } from "./state";
-import type { SubtitleTask } from "./types";
+import { db, saveDetail } from "./state";
+import { localTranslate } from "./local-translation";
+import type { Detail, SubtitleTask } from "./types";
 type Entry = { text: string; indices: number[]; t: number; zh?: string };
 // One queue per episode. Feed it either an existing transcript or newly
 // recognized lines. Requests always use the service selected at task start.
 export function translationQueue(
-  task: SubtitleTask,
+  task: Pick<SubtitleTask, "lines" | "controller" | "translationError">,
   onUpdate: (indices: number[]) => void,
   playhead: () => number,
+  localLimit = 4,
 ) {
   const { base, model, translator } = db;
-  const aiMode = translator === "AI";
+  const local = db.dub || translator === "local";
+  const aiMode = !local && translator === "AI";
   const pending: Entry[][] = [],
     seen = new Map<string, Entry>(),
     running = new Set<Promise<void>>();
@@ -27,6 +30,14 @@ export function translationQueue(
       const line = task.lines[i];
       if (line.zh) continue;
       const text = line.text.replace(/\s+/g, " ").trim();
+      if (
+        local &&
+        (!/[a-z]/i.test(text) || /^[^a-z]*\p{Script=Han}/iu.test(text))
+      ) {
+        line.zh = text;
+        updated.push(i);
+        continue;
+      }
       const existing = seen.get(text);
       if (existing) {
         if (existing.zh) {
@@ -39,7 +50,7 @@ export function translationQueue(
       const cost = aiMode ? text.length : encodeURIComponent(text).length + 3;
       if (
         batch.length &&
-        (batch.length >= (aiMode ? 12 : 24) ||
+        (batch.length >= (local ? localLimit : aiMode ? 12 : 24) ||
           size + cost > (aiMode ? 1600 : 4800))
       ) {
         pending.push(batch);
@@ -58,6 +69,17 @@ export function translationQueue(
 
   async function send(batch: Entry[]) {
     const text = batch.map((x) => x.text).join("\n");
+    if (local) {
+      const results = await localTranslate(
+        batch.map((x) => x.text),
+        signal,
+      );
+      if (signal.aborted) return;
+      if (results.length !== batch.length || results.some((text) => !text))
+        throw Error("本地翻译未返回完整译文");
+      apply(batch, results);
+      return;
+    }
     const result = aiMode
       ? await api(
           "translateAI",
@@ -85,6 +107,10 @@ export function translationQueue(
       pending.unshift(batch.slice(0, mid), batch.slice(mid));
       return;
     }
+    apply(batch, translations);
+  }
+
+  function apply(batch: Entry[], translations: string[]) {
     const updated: number[] = [];
     batch.forEach((entry, i) => {
       entry.zh = translations[i];
@@ -99,7 +125,7 @@ export function translationQueue(
   function pump() {
     while (
       pending.length &&
-      running.size < (aiMode ? 1 : 3) &&
+      running.size < (local || aiMode ? 1 : 3) &&
       !signal.aborted &&
       !stopped
     ) {
@@ -126,5 +152,25 @@ export function translationQueue(
     async finish() {
       while (running.size) await Promise.all(running);
     },
+  };
+}
+
+// Coalesce updates during the initial fill instead of cloning a long
+// transcript and writing it to disk once per model response.
+export function translationSaver(key: string, detail: Detail) {
+  let original: Detail["lines"];
+  let timer: number | undefined;
+  function flush() {
+    if (timer === undefined) return;
+    clearTimeout(timer);
+    timer = undefined;
+    if (detail.lines === original) void saveDetail(key, detail);
+  }
+  return {
+    schedule() {
+      original = detail.lines;
+      if (timer === undefined) timer = window.setTimeout(flush, 1200);
+    },
+    flush,
   };
 }

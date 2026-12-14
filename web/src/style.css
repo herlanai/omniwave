@@ -786,6 +786,23 @@ canvas {
   padding: 12px;
   margin-bottom: 12px;
 }
+.voice-picker {
+  margin: 6px 0 10px;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.voice-picker select {
+  min-width: 0;
+  background: #ffffffcf;
+}
+.voice-picker button {
+  gap: 5px;
+  color: var(--accent);
+}
+.preview-error {
+  flex-basis: 100%;
+  color: #a32925;
+}
 .tool-status strong {
   font:
     bold 14px Georgia,
@@ -1491,4 +1508,18 @@ footer > .youtube-tools {
   .welcome {
     flex-wrap: wrap;
   }
+}
+
+.dub-control {
+  margin: 8px 0;
+  flex-wrap: wrap;
+  font-size: 13px;
+}
+.dub-control select {
+  color: var(--accent);
+  background: var(--selected);
+  font-weight: 600;
+}
+.dub-control small {
+  color: var(--muted);
 }

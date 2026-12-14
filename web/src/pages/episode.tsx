@@ -1,4 +1,6 @@
 import { EpisodeBadges } from "@/components/episode-badges";
+import { setDubbing, playLanguage } from "@/lib/dubbing";
+import { tr } from "@/lib/locale";
 import { useRef } from "react";
 import { Action } from "@/components/controls";
 import { EpisodeButtons } from "@/components/episode-buttons";
@@ -7,9 +9,9 @@ import { Notes } from "@/components/learning";
 import { Textarea } from "@/components/ui/textarea";
 import { exitEmbed } from "@/components/player";
 import { api } from "@/lib/api";
-import { seconds } from "@/lib/captions";
+import { seconds, playbackWindow } from "@/lib/captions";
 import { openFeed } from "@/lib/library";
-import { media, picture, play, seek } from "@/lib/player";
+import { media, picture, play, seek, playhead } from "@/lib/player";
 import { app, db, fmt, publish, save, toast, useSession } from "@/lib/state";
 import type { Detail, Episode } from "@/lib/types";
 import { youtubeVideoID, youtubeSession } from "@/lib/youtube";
@@ -295,6 +297,33 @@ export function EpisodePage() {
         ))}
       </div>
       <PlaybackStatus e={e} />
+      <div className="row dub-control">
+        <label htmlFor="playLanguage">{tr("播放语言")}</label>
+        <select
+          id="playLanguage"
+          value={playLanguage()}
+          onChange={(ev) =>
+            setDubbing(
+              ev.target.value !== "original",
+              ev.target.value === "mix",
+            )
+          }
+        >
+          <option value="original">{tr("原声")}</option>
+          <option value="zh">{tr("中文配音")}</option>
+          <option value="mix">{tr("中英混音")}</option>
+        </select>
+        <small>
+          {tr(
+            db.dub
+              ? app.dubStatus || "正在准备中文配音"
+              : app.rolling
+                ? "边播边译"
+                : "本地英译中",
+          )}
+          {d && (db.dub || app.rolling) && <BufferStatus detail={d} />}
+        </small>
+      </div>
       {!d ? (
         <p>正在载入…</p>
       ) : tab === "字幕" ? (
@@ -345,5 +374,20 @@ export function VideoInfo({ e }: { e: Episode }) {
         </>
       )}
     </div>
+  );
+}
+
+function BufferStatus({ detail }: { detail: Detail }) {
+  const { next } = playbackWindow(
+    detail.lines,
+    playhead() - (detail.delay || 0),
+  );
+  if (!next.length) return null;
+  const missing = next.findIndex((c) => !c.zh);
+  return (
+    <>
+      {" "}
+      · {tr("已预译")} {missing < 0 ? next.length : missing}/{next.length}
+    </>
   );
 }

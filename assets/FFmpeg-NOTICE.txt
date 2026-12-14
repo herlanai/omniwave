@@ -1,0 +1,7 @@
+OmniWave launches a separate, unmodified FFmpeg 9.0 executable to decode audio.
+Copyright (c) 2000-2026 the FFmpeg developers. Licensed under GNU GPL version
+2 or later. See FFmpeg-GPLv2.txt. No warranty is provided.
+Distribution: https://pypi.org/project/imageio-ffmpeg/0.8.2/
+Build scripts: https://github.com/imageio/imageio-ffmpeg/tree/v0.8.2/tools
+FFmpeg sources: https://ffmpeg.org/releases/ffmpeg-9.0.tar.xz
+Run Contents/Helpers/ffmpeg -version for the full build configuration.

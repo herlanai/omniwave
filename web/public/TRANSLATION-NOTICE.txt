@@ -1,0 +1,9 @@
+OmniWave includes the unmodified Bergamot Translator worker 0.4.9 and
+Mozilla Firefox Translations English to Simplified Chinese model 2.2.
+The license for both is MPL 2.0 (see MPL-2.0.txt).
+Bergamot source: https://github.com/browsermt/bergamot-translator
+Worker distribution: https://www.npmjs.com/package/@browsermt/bergamot-translator/v/0.4.9
+Mozilla training source and model registry: https://github.com/mozilla/translations
+Model records: https://firefox.settings.services.mozilla.com/v1/buckets/main/collections/translations-models/records
+The original model, lexicon and both SentencePiece vocabularies are distributed
+unchanged in local-mt/. Exact URLs and checksums are in scripts/prepare-translation.sh.

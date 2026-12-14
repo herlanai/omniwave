@@ -1,4 +1,6 @@
 import { EpisodeBadges } from "@/components/episode-badges";
+import { startRollingTranslation } from "@/lib/rolling-translation";
+import { startDubbing, setOriginalVolume } from "@/lib/dubbing";
 import {
   useLayoutEffect,
   useEffect,
@@ -320,9 +322,33 @@ function Timeline() {
     </div>
   );
 }
+const playbackRates = [0.25, 0.5, 0.75, 1, 1.2, 1.25, 1.5, 1.75, 2, 2.5, 3];
 export function Footer() {
-  const { current, playing, timer } = useSession();
+  const { current, detail, playing, timer } = useSession();
+  const dub = db.dub;
+  const rolling = app.rolling && !dub;
+  useEffect(() => {
+    if (rolling && detail) return startRollingTranslation(detail);
+  }, [
+    rolling,
+    detail,
+    detail?.lines,
+    detail?.delay,
+    db.translator,
+    db.base,
+    db.model,
+  ]);
+  useEffect(() => {
+    if (dub && detail) return startDubbing(detail);
+  }, [dub, detail, db.mlx]);
   const yt = youtubeSession;
+  const directRate =
+    yt?.playDirectVideo && !yt.rates.includes(1.2) ? 1.2 : null;
+  const rates = !yt
+    ? playbackRates
+    : directRate
+      ? [...yt.rates, directRate].sort((a, b) => a - b)
+      : yt.rates;
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
       if (e.key === "Escape") return dock.classList.remove("wide");
@@ -356,7 +382,9 @@ export function Footer() {
             <Thumb url={current.Image} />
             <span className="clip">
               {current.Title}
-              <small className="clip">{current.show}</small>
+              <small className="clip">
+                {dub ? tr(app.dubStatus || "中文配音") : current.show}
+              </small>
             </span>
           </>
         ) : (
@@ -434,10 +462,11 @@ export function Footer() {
           id="speed"
           aria-label={tr("倍速")}
           value={yt?.rate ?? db.rate ?? 1}
-          disabled={!!yt && (!yt.ready || yt.rates.length === 1)}
+          disabled={!!yt && (!yt.ready || rates.length === 1)}
           onChange={(e) => {
             db.rate = +e.target.value;
-            if (yt) yt.setRate(db.rate);
+            if (yt && db.rate === directRate) yt.playDirectVideo?.();
+            else if (yt) yt.setRate(db.rate);
             else {
               media.playbackRate = db.rate;
               publish();
@@ -445,13 +474,11 @@ export function Footer() {
             save();
           }}
         >
-          {(yt?.rates ?? [0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3]).map(
-            (x) => (
-              <option key={x} value={x}>
-                {x}×
-              </option>
-            ),
-          )}
+          {rates.map((x) => (
+            <option key={x} value={x}>
+              {x}×{x === directRate && " · " + tr("直连")}
+            </option>
+          ))}
         </select>
         {yt ? (
           <Action
@@ -480,7 +507,7 @@ export function Footer() {
             : { defaultValue: media?.volume ?? 1 })}
           onChange={(e) => {
             if (yt) yt.setVolume(e.currentTarget.valueAsNumber);
-            else media.volume = e.currentTarget.valueAsNumber;
+            else setOriginalVolume(e.currentTarget.valueAsNumber);
           }}
         />
         <Action action="episode" icon="Captions" title="字幕" run={episode} />

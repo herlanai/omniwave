@@ -1,5 +1,6 @@
 import { beforeEach, afterEach, test, expect, vi } from "vitest";
 import {
+  act,
   render,
   waitFor,
   screen,
@@ -12,7 +13,15 @@ import { router } from "@/router";
 import { app, db, initialize, save, saveDetail } from "@/lib/state";
 import { EpisodeBadges } from "@/components/episode-badges";
 import { client } from "@/lib/api";
-import { bindPlayer, enqueue, media, picture, syncPicture } from "@/lib/player";
+import { Dock, Footer } from "@/components/player";
+import {
+  play,
+  bindPlayer,
+  enqueue,
+  media,
+  picture,
+  syncPicture,
+} from "@/lib/player";
 import { filtered, refresh, subscribe, unsubscribe } from "@/lib/library";
 import { parseList, outlineXML } from "@/lib/subscriptions";
 import { techFeed, techShows } from "@/lib/catalog";
@@ -347,4 +356,78 @@ test("embedded playback loads a returned VTT and retains its iframe across route
   expect(frame?.isConnected).toBe(false);
   expect(document.querySelector("#dock .videoButtons")).toBeTruthy();
   expect(document.querySelector(".youtube-tools")).toBeNull();
+});
+
+test("the footer offers 1.2× between 1× and 1.25× and keeps paused video at the same position when switching to direct playback", async () => {
+  vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => {});
+  vi.spyOn(HTMLMediaElement.prototype, "load").mockImplementation(() => {});
+  const start = vi
+    .spyOn(HTMLMediaElement.prototype, "play")
+    .mockResolvedValue();
+  render(
+    <>
+      <Dock />
+      <Footer />
+    </>,
+  );
+  const speed = screen.getByLabelText("倍速") as HTMLSelectElement;
+  expect(Array.from(speed.options, (o) => o.text).join(" ")).toContain(
+    "1× 1.2× 1.25×",
+  );
+  fireEvent.change(speed, { target: { value: "1.2" } });
+  expect(media.playbackRate).toBe(1.2);
+  expect(db.rate).toBe(1.2);
+  const ep = {
+    Title: "Talk",
+    URL: "https://youtu.be/12345678901",
+    YouTube: true,
+  };
+  const stream = {
+    Title: "Talk",
+    URL: "https://media.example/test.mp4",
+    Video: true,
+  };
+  await act(() => play(ep, [ep], stream));
+  const frame = document.querySelector<HTMLIFrameElement>("#youtubeFrame")!;
+  const send = vi
+    .spyOn(frame.contentWindow!, "postMessage")
+    .mockImplementation(() => {});
+  function deliver(event: string, info?: unknown) {
+    fireEvent(
+      window,
+      new MessageEvent("message", {
+        source: frame.contentWindow,
+        origin: "https://www.youtube.com",
+        data: JSON.stringify({ event, info }),
+      }),
+    );
+  }
+  deliver("onReady");
+  deliver("initialDelivery", {
+    availablePlaybackRates: [1, 1.2, 1.25],
+    currentTime: 72,
+    playerState: 2,
+  });
+  expect(JSON.parse(String(send.mock.calls.at(-1)?.[0]))).toMatchObject({
+    func: "setPlaybackRate",
+    args: [1.2],
+  });
+  expect(Array.from(speed.options, (o) => o.text)).toEqual([
+    "1×",
+    "1.2×",
+    "1.25×",
+  ]);
+  deliver("infoDelivery", { availablePlaybackRates: [1, 1.25] });
+  expect(Array.from(speed.options, (o) => o.text)).toEqual([
+    "1×",
+    "1.2× · 直连",
+    "1.25×",
+  ]);
+  fireEvent.change(speed, { target: { value: "1.2" } });
+  expect(frame.isConnected).toBe(false);
+  expect(media.src).toBe(stream.URL);
+  expect(media.playbackRate).toBe(1.2);
+  fireEvent.loadedMetadata(media);
+  expect(media.currentTime).toBe(72);
+  expect(start).not.toHaveBeenCalled();
 });

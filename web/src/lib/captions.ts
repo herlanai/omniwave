@@ -58,7 +58,7 @@ export function cueEnd(lines: Cue[], i: number) {
   const line = lines[i];
   return line.end ?? lines[i + 1]?.t ?? line.t + 5;
 }
-export function activeCue(lines: Cue[], t: number) {
+function firstAfter(lines: Cue[], t: number) {
   let left = 0,
     right = lines.length;
   while (left < right) {
@@ -66,7 +66,20 @@ export function activeCue(lines: Cue[], t: number) {
     if (lines[mid].t <= t) left = mid + 1;
     else right = mid;
   }
+  return left;
+}
+export function activeCue(lines: Cue[], t: number) {
+  const left = firstAfter(lines, t);
   return left && t < cueEnd(lines, left - 1) ? left - 1 : -1;
+}
+
+// Include the current cue, or the next unplayed cue in a gap.
+export const playbackBufferSize = 10;
+export function playbackWindow(lines: Cue[], t: number) {
+  const after = firstAfter(lines, t);
+  const index = after && t < cueEnd(lines, after - 1) ? after - 1 : -1;
+  const start = index < 0 ? after : index;
+  return { index, next: lines.slice(start, start + playbackBufferSize) };
 }
 export function stamp(t: number, format: string) {
   const units = format === "ass" ? 100 : 1000;

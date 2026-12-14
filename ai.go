@@ -129,7 +129,7 @@ func (s *service) asr(ctx context.Context, q request) (string, error) {
 // Divide long episodes into 15-minute mono chunks before sending them to the selected service.
 func (s *service) cloudASR(ctx context.Context, q request, file, dir string) (string, error) {
 	pattern := filepath.Join(dir, "audio-%06d.mp3")
-	cmd := exec.CommandContext(ctx, "ffmpeg", "-nostdin", "-protocol_whitelist", "file", "-i", file, "-vn", "-ac", "1", "-ar", "16000", "-b:a", "48k", "-f", "segment", "-segment_time", "900", "-reset_timestamps", "1", pattern)
+	cmd := exec.CommandContext(ctx, ffmpegPath(), "-nostdin", "-protocol_whitelist", "file", "-i", file, "-vn", "-ac", "1", "-ar", "16000", "-b:a", "48k", "-f", "segment", "-segment_time", "900", "-reset_timestamps", "1", pattern)
 	if err := cmd.Run(); err != nil {
 		return "", fmt.Errorf("ffmpeg 音频转换失败 (%w)", err)
 	}

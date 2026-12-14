@@ -220,11 +220,13 @@ export async function play(
   app.loopIndex = -1;
 
   app.showEngine = false;
+  app.rolling = false;
   app.current = e;
   app.queue = list.slice();
   app.tab = "字幕";
   app.channelURL = "";
   app.detail = null;
+  app.loadingCaptions = true;
   app.source = "";
   app.audioSource = "";
   db.recent = [e, ...db.recent.filter((x) => x.URL !== e.URL)].slice(0, 100);
@@ -291,32 +293,49 @@ export async function play(
     resolve()
       .then((result) => {
         if (seq !== generation || !youtubeSession) return;
+        // The iframe only accepts its advertised speeds. Offer an explicit
+        // alternative when we already have a playable video, never audio alone.
+        if (result.Video || result.VideoURL) {
+          const session = youtubeSession;
+          session.playDirectVideo = () => {
+            if (youtubeSession !== session) return;
+            const resume = session.playing;
+            media.volume = session.muted ? 0 : session.volume;
+            closeYouTube();
+            playDirect("", result, resume).catch(report);
+          };
+        }
         app.channelURL = result.Link || "";
         app.source = e.YouTubeURL ? e.URL : result.URL;
         app.audioSource = e.YouTubeURL ? "" : result.AudioURL || "";
         publish();
         return loadCaptions(result.Caption || e.Caption);
       })
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => {
+        if (seq === generation && youtubeSession) app.loadingCaptions = false;
+      });
     return;
   }
   return playDirect();
 
-  async function playDirect(reason = "") {
+  async function playDirect(reason = "", video?: Episode, autoplay = true) {
     media.hidden = false;
     app.source = "";
     publish();
     let resolved: Partial<Episode> & { URL: string };
     try {
-      resolved = offline
-        ? {
-            URL: "/api/media/" + offline.id,
-            Caption: e.Caption,
-            VideoURL: offline.videoID && "/api/media/" + offline.videoID,
-          }
-        : e.YouTube
-          ? stream || (await resolve())
-          : e;
+      resolved =
+        video ??
+        (offline
+          ? {
+              URL: "/api/media/" + offline.id,
+              Caption: e.Caption,
+              VideoURL: offline.videoID && "/api/media/" + offline.videoID,
+            }
+          : e.YouTube
+            ? stream || (await resolve())
+            : e);
     } catch (err) {
       if (seq === generation)
         failedPlayback([reason, message(err)].filter(Boolean).join("。"));
@@ -333,7 +352,8 @@ export async function play(
     app.source = resolved.URL;
     app.audioSource = resolved.AudioURL || "";
     dock.hidden =
-      !!e.YouTubeURL || !(e.Video || e.YouTube || resolved.VideoURL);
+      !video &&
+      (!!e.YouTubeURL || !(e.Video || e.YouTube || resolved.VideoURL));
     if (resolved.VideoURL) {
       media.hidden = true;
       picture.hidden = false;
@@ -365,20 +385,23 @@ export async function play(
     };
     media.src = app.source;
     media.playbackRate = db.rate || 1;
-    media.play().catch((err) => {
-      if (
-        seq !== generation ||
-        Boolean(youtubeSession) ||
-        err.name === "AbortError" ||
-        app.playbackError
-      )
-        return;
-      if (err.name === "NotAllowedError")
-        return toast("请点击底部播放按钮开始播放");
-      failedPlayback("媒体加载失败，请重试或下载后播放");
-    });
+    if (autoplay)
+      media.play().catch((err) => {
+        if (
+          seq !== generation ||
+          Boolean(youtubeSession) ||
+          err.name === "AbortError" ||
+          app.playbackError
+        )
+          return;
+        if (err.name === "NotAllowedError")
+          return toast("请点击底部播放按钮开始播放");
+        failedPlayback("媒体加载失败，请重试或下载后播放");
+      });
     publish();
-    return loadCaptions(resolved.Caption);
+    return loadCaptions(resolved.Caption).finally(() => {
+      if (seq === generation) app.loadingCaptions = false;
+    });
   }
   async function loadCaptions(caption?: string) {
     if (d.lines.length || !caption) return;

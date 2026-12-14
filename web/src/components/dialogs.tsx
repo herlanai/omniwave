@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { Action } from "./controls";
+import { VoicePicker, type VoiceDraft } from "./voice-picker";
 import { Input } from "./ui/input";
 import {
   app,
@@ -10,6 +11,7 @@ import {
   fmt,
   message,
   report,
+  publish,
   save,
   stats,
   toast,
@@ -18,6 +20,7 @@ import {
 import { api, client, fetchFeed, modelOptions } from "@/lib/api";
 import { outlineXML, parseList, type Subscription } from "@/lib/subscriptions";
 import { tr } from "@/lib/locale";
+import { defaultVoiceRate, playLanguage } from "@/lib/dubbing";
 import { concurrent, pickLocal, search, subscribe } from "@/lib/library";
 export function DialogHost() {
   const { dialog } = useSession();
@@ -112,7 +115,102 @@ function ModelManager() {
     </>
   );
 }
+function LiveModels(draft: VoiceDraft) {
+  const [engine, setEngine] = useState<"light" | "mlx">(
+    db.mlx ? "mlx" : "light",
+  );
+  const { data } = useQuery({
+    queryKey: ["liveInfo"],
+    queryFn: () => api("liveInfo"),
+  });
+  const { liveInstall } = useSession();
+  async function install() {
+    if (liveInstall.pending) return;
+    liveInstall.pending = true;
+    liveInstall.message = "准备安装…";
+    publish();
+    try {
+      await api("installLive", {}, (id, stage) => {
+        liveInstall.token = id;
+        const [part, mb] = (stage || "").split(":");
+        const label: Record<string, string> = {
+          runtime: "准备 MLX 运行环境",
+          asr: "下载 Nemotron 3.5",
+          mt: "下载 Hy-MT3",
+          tts: "下载 Qwen3-TTS",
+          verify: "校验并加载模型",
+        };
+        const next =
+          (label[part] || "正在连接…") + (mb ? " · " + mb + " / 3453 MB" : "");
+        if (next !== liveInstall.message) {
+          liveInstall.message = next;
+          publish();
+        }
+      });
+      liveInstall.message = "已安装，请选择增强模式并保存";
+      await client.invalidateQueries({ queryKey: ["liveInfo"] });
+    } catch (e) {
+      liveInstall.message = message(e);
+    } finally {
+      liveInstall.pending = false;
+      liveInstall.token = "";
+      publish();
+    }
+  }
+  return (
+    <>
+      <label>
+        配音引擎{" "}
+        <select
+          id="liveEngine"
+          value={engine}
+          onChange={(e) =>
+            setEngine(e.target.value === "mlx" ? "mlx" : "light")
+          }
+        >
+          <option value="light">轻量 · 系统语音</option>
+          <option value="mlx" disabled={!data?.ready}>
+            增强 · MLX
+          </option>
+        </select>
+      </label>
+      <VoicePicker {...draft} engine={engine} />
+      <p>
+        轻量模式使用内置英中翻译和系统声音。无字幕时首次下载 Qwen3-ASR（960
+        MiB）。
+      </p>
+      <p>
+        增强模式使用 Nemotron 3.5、Hy-MT3 和 Qwen3-TTS。
+        {data?.ready
+          ? "已就绪，可离线使用。"
+          : "首次安装需联网，模型约 3.5 GB，另需运行环境。"}
+      </p>
+      {data &&
+        !data.ready &&
+        (!data.uv ? (
+          <p>请先安装 uv（brew install uv），再重新打开设置。</p>
+        ) : liveInstall.pending ? (
+          <Action
+            action="cancelLive"
+            icon="X"
+            disabled={!liveInstall.token}
+            label="取消安装"
+            run={() => api("cancel", { key: liveInstall.token }).then(() => {})}
+          />
+        ) : (
+          <Action
+            action="installLive"
+            icon="Download"
+            label="安装增强模型"
+            run={install}
+          />
+        ))}
+      {liveInstall.message && <p role="status">{liveInstall.message}</p>}
+    </>
+  );
+}
 function Settings() {
+  const [voices, setVoices] = useState(db.voices ?? {});
   const { data: modelInfo } = useQuery(modelOptions);
   const { data: tools } = useQuery({
     queryKey: ["tools"],
@@ -138,6 +236,10 @@ function Settings() {
       cloud: field("cloud").value.trim(),
       whisper: field("whisper").value.trim(),
       translator: field("translator").value,
+      dub: field("defaultLanguage").value !== "original",
+      mix: field("defaultLanguage").value === "mix",
+      mlx: field("liveEngine").value === "mlx",
+      voices,
       lang: +field("lang").value,
     });
     close();
@@ -199,14 +301,31 @@ function Settings() {
         {tr("云端转写模型")}
         <Input id="cloud" defaultValue={db.cloud || "whisper-1"} />
       </label>
+      <div className="tool-status">
+        <label>
+          {tr("播放语言")}{" "}
+          <select id="defaultLanguage" defaultValue={playLanguage()}>
+            <option value="original">{tr("原声")}</option>
+            <option value="zh">{tr("中文配音")}</option>
+            <option value="mix">{tr("中英混音")}</option>
+          </select>
+        </label>
+        <p>
+          译音默认 {defaultVoiceRate}{" "}
+          倍速。优先使用已有字幕，无字幕时从播放处开始分段识别。准备期间保留原声，混音时原声音量降至
+          18%。
+        </p>
+        <LiveModels voices={voices} onChange={setVoices} />
+      </div>
       {tr("字幕翻译")}{" "}
       <select id="translator" defaultValue={db.translator}>
+        <option value="local">{tr("本地英译中")} · Mozilla</option>
         <option>Google</option>
         <option>AI</option>
       </select>
       <p>
-        翻译及 AI 功能会把文本发送给对应服务。仅 Whisper 需要本机安装 whisper 和
-        ffmpeg。
+        Google 翻译及 AI 功能会把文本发送给对应服务。仅 Whisper 需要本机安装
+        whisper 和 ffmpeg。
       </p>
       <div className="tool-status">
         <strong>YouTube · yt-dlp</strong>

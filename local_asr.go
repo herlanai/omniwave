@@ -143,10 +143,17 @@ func (s *service) qwen(ctx context.Context, file, dir string) (string, error) {
 	wav := filepath.Join(dir, "audio.wav")
 	err := exec.CommandContext(ctx, "/usr/bin/afconvert", "-f", "WAVE", "-d", "LEI16@16000", "-c", "1", file, wav).Run()
 	if err != nil {
-		if e := exec.CommandContext(ctx, "ffmpeg", "-nostdin", "-y", "-protocol_whitelist", "file", "-i", file, "-vn", "-ac", "1", "-ar", "16000", wav).Run(); e != nil {
+		if e := exec.CommandContext(ctx, ffmpegPath(), "-nostdin", "-y", "-protocol_whitelist", "file", "-i", file, "-vn", "-ac", "1", "-ar", "16000", wav).Run(); e != nil {
 			return "", errors.New("无法提取音轨，请尝试安装 ffmpeg 或更换音频格式")
 		}
 	}
+	text, err := s.recognizeWAV(ctx, wav)
+	if err == nil && text == "" {
+		return "", errors.New("未生成字幕，请检查音频中是否包含语音")
+	}
+	return text, err
+}
+func (s *service) recognizeWAV(ctx context.Context, wav string) (string, error) {
 	stage(ctx, "recognize")
 	// Flush complete SRT blocks as the decoder finishes each slice, keeping
 	// one model loaded and the engine's native overlap and deduplication.
@@ -165,9 +172,6 @@ func (s *service) qwen(ctx context.Context, file, dir string) (string, error) {
 	}
 	if err := cmd.Wait(); err != nil || readErr != nil {
 		return "", errors.New("本地识别未能完成，请检查模型和音频格式")
-	}
-	if text == "" {
-		return "", errors.New("未生成字幕，请检查音频中是否包含语音")
 	}
 	return text, nil
 }

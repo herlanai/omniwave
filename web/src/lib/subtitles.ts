@@ -7,6 +7,8 @@ import { playhead, highlight } from "./player";
 export function stageLabel(stage: string | null) {
   const [name, value, total] = (stage || "").split(":");
   if (name === "model") return "正在下载 Qwen3-ASR · " + value + "%";
+  if (name === "audioRetry") return "音轨下载中断，正在续传…";
+  if (name === "audioSingle") return "正在切换为单路下载…";
   if (name === "audio") {
     if (!value) return "正在连接音频源…";
     const mb = (+value / 1048576).toFixed(1) + " MB";
@@ -89,6 +91,7 @@ export async function runSubtitleTask(generate: boolean, cloud = false) {
     controller: new AbortController(),
     stage: generate ? "正在启动…" : "",
   };
+  app.rolling = false;
   app.task = task;
   let savedAt = 0;
   if (!generate || db.autoZh) {
