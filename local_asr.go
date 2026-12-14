@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bufio"
 	"context"
 	"crypto/sha256"
 	"errors"
@@ -12,6 +13,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 )
@@ -23,10 +26,22 @@ const (
 )
 
 type task struct {
-	done   chan outcome
-	cancel context.CancelFunc
-	stage  atomic.Value
+	done     chan outcome
+	cancel   context.CancelFunc
+	stage    atomic.Value
+	preview  atomic.Pointer[Feed]
+	mu       sync.Mutex
+	captions strings.Builder
 }
+
+func (t *task) takeCaptions() string {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	text := t.captions.String()
+	t.captions.Reset()
+	return text
+}
+
 type taskKey struct{}
 
 func stage(ctx context.Context, msg string) {
@@ -133,14 +148,67 @@ func (s *service) qwen(ctx context.Context, file, dir string) (string, error) {
 		}
 	}
 	stage(ctx, "recognize")
-	out := filepath.Join(dir, "captions")
-	cmd := exec.CommandContext(ctx, crispPath(), "-m", s.qwenPath(), "-f", wav, "-osrt", "-sp", "-ml", "85", "-sow", "-of", out, "-np", "-t", "8", "-l", "auto", "--lid-backend", "off")
-	if err := cmd.Run(); err != nil {
+	// Flush complete SRT blocks as the decoder finishes each slice, keeping
+	// one model loaded and the engine's native overlap and deduplication.
+	cmd := exec.CommandContext(ctx, crispPath(), "-m", s.qwenPath(), "-f", wav, "-osrt", "--flush-after", "1", "-pp", "-sp", "-ml", "85", "-sow", "-np", "-t", "8", "-l", "auto", "--lid-backend", "off")
+	cmd.Stderr = recognitionProgress{ctx}
+	stdout, err := cmd.StdoutPipe()
+	if err != nil {
+		return "", err
+	}
+	if err = cmd.Start(); err != nil {
+		return "", err
+	}
+	text, readErr := readCaptions(ctx, stdout)
+	if readErr != nil {
+		stdout.Close()
+	}
+	if err := cmd.Wait(); err != nil || readErr != nil {
 		return "", errors.New("本地识别未能完成，请检查模型和音频格式")
 	}
-	b, err := os.ReadFile(out + ".srt")
-	if err != nil {
+	if text == "" {
 		return "", errors.New("未生成字幕，请检查音频中是否包含语音")
 	}
-	return string(b), nil
+	return text, nil
+}
+
+type recognitionProgress struct{ ctx context.Context }
+
+func (p recognitionProgress) Write(b []byte) (int, error) {
+	for _, line := range strings.Split(string(b), "\n") {
+		var percent int
+		if _, err := fmt.Sscanf(line, "crispasr: progress = %d%%", &percent); err == nil {
+			stage(p.ctx, fmt.Sprintf("recognize:%d", percent))
+		}
+	}
+	return len(b), nil
+}
+
+func readCaptions(ctx context.Context, r io.Reader) (string, error) {
+	var all, block strings.Builder
+	job, _ := ctx.Value(taskKey{}).(*task)
+	flush := func() {
+		if strings.Contains(block.String(), "-->") {
+			block.WriteByte('\n')
+			all.WriteString(block.String())
+			if job != nil {
+				job.mu.Lock()
+				job.captions.WriteString(block.String())
+				job.mu.Unlock()
+			}
+		}
+		block.Reset()
+	}
+	scan := bufio.NewScanner(r)
+	scan.Buffer(make([]byte, 4096), 1<<20)
+	for scan.Scan() {
+		if scan.Text() == "" {
+			flush()
+			continue
+		}
+		block.WriteString(scan.Text())
+		block.WriteByte('\n')
+	}
+	flush()
+	return all.String(), scan.Err()
 }

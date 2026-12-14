@@ -34,7 +34,7 @@ func exportFile(dir string, q request) (string, error) {
 	}
 	name := []rune(strings.Trim(badName.ReplaceAllString(q.URL, "_"), " ."))
 	if len(name) == 0 {
-		name = []rune("OmniCast")
+		name = []rune(productName)
 	}
 	name = name[:min(48, len(name))]
 	for i := 0; i < 1000; i++ {

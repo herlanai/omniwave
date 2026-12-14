@@ -2,9 +2,9 @@ package main
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/url"
 	"os"
 	"os/exec"
@@ -13,6 +13,8 @@ import (
 	"runtime"
 	"strings"
 	"time"
+
+	"github.com/herlanai/omnison"
 )
 
 type toolInfo struct {
@@ -115,7 +117,7 @@ func runExtractor(ctx context.Context, raw string, flat bool) (video, error) {
 	var v video
 	tool, info := youtubeTool()
 	if tool == "" {
-		return v, errors.New("缺少 YouTube 解析器，请打开包含 yt-dlp 的 OmniCast 安装包，或安装 yt-dlp 后重试")
+		return v, errors.New("缺少 YouTube 解析器，请打开包含 yt-dlp 的 " + productName + " 安装包，或安装 yt-dlp 后重试")
 	}
 	ctx, cancel := context.WithTimeout(ctx, 90*time.Second)
 	defer cancel()
@@ -126,22 +128,69 @@ func runExtractor(ctx context.Context, raw string, flat bool) (video, error) {
 	if flat {
 		args = append(args, "--flat-playlist", "--playlist-end", "60")
 	} else {
-		args = append(args, "--no-playlist", "-f", "b[ext=mp4][protocol=https]/ba[ext=m4a][protocol=https]/b[ext=mp4]/b")
+		// Prefer a single progressive file. Some channels only offer separate tracks.
+		args = append(args, "--no-playlist", "-f",
+			"b[ext=mp4][protocol=https]/bv[ext=mp4][vcodec^=avc1][height<=1080][protocol=https]+ba[ext=m4a][protocol=https]/b[protocol=https]/ba[ext=m4a][protocol=https]/ba[protocol=https]")
 	}
 	b, err := exec.CommandContext(ctx, tool, append(args, "--", raw)...).Output()
 	if err != nil {
 		return v, youtubeError(ctx, err)
 	}
-	if json.Unmarshal(b, &v) != nil {
+	if omnison.Unmarshal(b, &v) != nil {
 		return v, errors.New("YouTube 返回的数据不完整，请重试")
 	}
 	return v, nil
 }
 
+var channelPath = regexp.MustCompile("^/channel/(UC[A-Za-z0-9_-]{22})(?:/videos)?/?$")
+var handlePath = regexp.MustCompile("^/(?:@[^/]+|(?:c|user)/[^/]+)(?:/videos)?/?$")
+var channelMeta = regexp.MustCompile("(?:/feeds/videos[.]xml[?]channel_id=|\"externalId\":\"|itemprop=\"channelId\" content=\")(UC[A-Za-z0-9_-]{22})")
+
+// Resolve handles once. The stored Atom URL skips both the channel page and yt-dlp on refresh.
+func (s *service) channelID(ctx context.Context, u *url.URL) string {
+	if u.User != nil || u.Port() != "" || u.Query().Has("list") || strings.HasSuffix(u.Hostname(), "youtu.be") {
+		return ""
+	}
+	if m := channelPath.FindStringSubmatch(u.Path); m != nil {
+		return m[1]
+	}
+	if !handlePath.MatchString(u.Path) {
+		return ""
+	}
+	ctx, cancel := context.WithTimeout(ctx, 6*time.Second)
+	defer cancel()
+	body, err := s.get(ctx, u.String())
+	if err != nil {
+		return ""
+	}
+	defer body.Close()
+	b, _ := io.ReadAll(io.LimitReader(body, 1<<20))
+	if m := channelMeta.FindSubmatch(b); m != nil {
+		return string(m[1])
+	}
+	return ""
+}
+
+// A flat playlist entry has no nested playlist or media formats.
+type videoEntry struct {
+	ID, Title, Thumbnail, Channel, Channel_URL string
+	Description, Upload_Date                   string
+	Duration                                   float64
+}
 type video struct {
+	Description, Upload_Date                        string
+	Duration                                        float64
 	ID, Title, Thumbnail, URL, Channel, Channel_URL string
-	Entries                                         []video
-	Subtitles, Automatic_Captions                   map[string][]struct{ Ext, URL string }
+	Vcodec                                          string
+	Language                                        string
+	Formats                                         []struct {
+		URL, Ext, Vcodec, Acodec, Protocol, Language string
+		Abr                                          float64
+		LanguagePreference                           float64 `json:"language_preference"`
+	}
+	RequestedFormats              []struct{ URL, Vcodec, Acodec string } `json:"requested_formats"`
+	Entries                       []videoEntry
+	Subtitles, Automatic_Captions map[string][]struct{ Ext, URL string }
 }
 
 func channel(ctx context.Context, raw string) (Feed, error) {
@@ -156,7 +205,7 @@ func channel(ctx context.Context, raw string) (Feed, error) {
 		return f, e
 	}
 	if len(v.Entries) == 0 {
-		v.Entries = []video{v}
+		v.Entries = []videoEntry{v.entry()}
 		if v.Channel != "" {
 			f.Title = v.Channel
 		}
@@ -170,13 +219,18 @@ func channel(ctx context.Context, raw string) (Feed, error) {
 		if img == "" {
 			img = "https://i.ytimg.com/vi/" + a.ID + "/hqdefault.jpg"
 		}
-		f.Episodes = append(f.Episodes, Episode{Title: a.Title, URL: link, Link: link, Image: img, YouTube: true})
+		ep := a.metadata()
+		ep.URL, ep.Link, ep.Image, ep.YouTube, ep.Video = link, link, img, true, true
+		f.Episodes = append(f.Episodes, ep)
 	}
 	if len(f.Episodes) == 0 {
 		return Feed{}, errors.New("这个频道或播放列表中没有可播放的视频")
 	}
-	if single && v.URL != "" {
+	if single {
 		stream := resolveVideo(v)
+		if stream.URL == "" {
+			return Feed{}, errors.New("没有可用的媒体地址")
+		}
 		f.Stream = &stream
 	}
 	if f.Image == "" {
@@ -189,13 +243,61 @@ func youtube(ctx context.Context, raw string) (Episode, error) {
 	if e != nil {
 		return Episode{}, e
 	}
-	if v.URL == "" {
+	stream := resolveVideo(v)
+	if stream.URL == "" {
 		return Episode{}, errors.New("没有可用的媒体地址")
 	}
-	return resolveVideo(v), nil
+	return stream, nil
+}
+func (v video) entry() videoEntry {
+	return videoEntry{ID: v.ID, Title: v.Title, Thumbnail: v.Thumbnail, Channel: v.Channel, Channel_URL: v.Channel_URL,
+		Description: v.Description, Upload_Date: v.Upload_Date, Duration: v.Duration}
+}
+
+func (v videoEntry) metadata() Episode {
+	ep := Episode{Title: v.Title, Description: plainDescription(v.Description, 6000), Duration: durationLabel(v.Duration)}
+	if date, err := time.Parse("20060102", v.Upload_Date); err == nil {
+		ep.Date = date.Format(time.DateOnly)
+	}
+	return ep
 }
 func resolveVideo(v video) Episode {
-	ep := Episode{URL: v.URL, Link: v.Channel_URL}
+	ep := v.entry().metadata()
+	ep.URL, ep.Link, ep.Video = v.URL, v.Channel_URL, v.Vcodec != "none"
+	for _, track := range v.RequestedFormats {
+		if track.Vcodec == "none" {
+			ep.URL = track.URL
+		} else if track.Acodec == "none" {
+			ep.VideoURL = track.URL
+		}
+	}
+	// Keep playback quality independent of transcription. Prefer the original
+	// language and a compact AAC track that afconvert can decode natively.
+	best := -1
+	for _, f := range v.Formats {
+		if f.Vcodec != "none" || f.Acodec == "none" || f.Ext != "m4a" || f.Protocol != "https" || !strings.HasPrefix(f.URL, "https://") {
+			continue
+		}
+		// The progressive video may be dubbed even when the native player
+		// plays the original language. yt-dlp marks the original separately.
+		score := 0
+		switch {
+		case f.LanguagePreference > 0:
+			score = 20
+		case v.Language != "" && f.Language == v.Language:
+			score = 10
+		case f.Language != "" && (v.Language != "" || f.LanguagePreference < 0):
+			continue
+		}
+		if f.Abr >= 45 && f.Abr <= 96 {
+			score += 2
+		} else if f.Abr > 96 {
+			score++
+		}
+		if score > best {
+			ep.AudioURL, best = f.URL, score
+		}
+	}
 	for _, subs := range []map[string][]struct{ Ext, URL string }{v.Subtitles, v.Automatic_Captions} {
 		langs := []string{"en", "en-US", "en-orig", "zh-Hans", "zh"}
 		for l := range subs {

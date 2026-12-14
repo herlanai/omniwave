@@ -1,3 +1,4 @@
+import { db } from "./state";
 const phrases = new Map(
   `发现|探索|Discover|見つける
 全部单集|全部單集|Episodes|全エピソード
@@ -10,7 +11,25 @@ const phrases = new Map(
 添加订阅|新增訂閱|Add podcast|購読を追加
 更新订阅|更新訂閱|Refresh|更新
 返回|返回|Back|戻る
-搜索播客，或粘贴 RSS、YouTube、小宇宙链接|搜尋播客或貼上連結|Search podcasts or paste a URL|番組名または URL を入力
+搜索节目，或粘贴 RSS、YouTube、视频直链|搜尋播客或貼上連結|Search podcasts or paste a URL|番組名または URL を入力
+科技精选|科技精選|Tech picks|テック特集
+播客|播客|Podcast|ポッドキャスト
+视频|影片|Video|動画
+音频|音訊|Audio|音声
+有字幕|有字幕|Subtitles|字幕あり
+暂无字幕|暫無字幕|No subtitles yet|字幕なし
+字幕待查|字幕待查|Checking subtitles|字幕を確認中
+字幕未知|字幕未知|Subtitles unknown|字幕不明
+字幕生成中|字幕生成中|Generating subtitles|字幕生成中
+本机已有字幕|本機已有字幕|Subtitles available locally|端末に字幕あり
+订阅源提供字幕，播放时加载|訂閱源提供字幕，播放時載入|Feed subtitles load during playback|再生時に配信元の字幕を読み込みます
+本机暂无字幕，在线播放时会尝试获取 YouTube 字幕|本機暫無字幕，線上播放時會嘗試取得 YouTube 字幕|No local subtitles. YouTube subtitles are checked during playback.|端末に字幕がありません。再生時に YouTube 字幕を確認します
+仅视频|僅影片|Videos only|動画のみ
+已订阅|已訂閱|Subscribed|購読中
+AI 工程大会|AI 工程大會|AI conferences|AI カンファレンス
+科技周报|科技週報|Weekly tech|週刊テック
+AI 开发者访谈|AI 開發者訪談|AI interviews|AI 開発者対談
+科技与商业|科技與商業|Tech & business|テックとビジネス
 精选播客|精選播客|Featured podcasts|おすすめ番組
 浏览单集|瀏覽單集|Browse episodes|エピソード一覧
 跟随 Gimlet，听一家公司从零起步的故事。|跟隨 Gimlet，聽一家公司從零起步的故事。|Follow Gimlet as they build a company from scratch.|Gimlet と共に会社をゼロから立ち上げる物語。
@@ -31,6 +50,12 @@ const phrases = new Map(
 显示与校时|顯示與校時|Display & timing|表示とタイミング
 订阅迁移|訂閱轉移|Transfer subscriptions|購読の移行
 播放队列|播放佇列|Play queue|再生キュー
+倍速|倍速|Playback speed|再生速度
+音量|音量|Volume|音量
+静音|靜音|Mute|ミュート
+取消静音|取消靜音|Unmute|ミュート解除
+切换影院模式|切換劇院模式|Toggle theater mode|シアターモード切り替え
+关闭 YouTube 播放器|關閉 YouTube 播放器|Close YouTube player|YouTube プレーヤーを閉じる
 睡眠定时|睡眠定時|Sleep timer|スリープタイマー
 字幕|字幕|Transcript|字幕
 AI 导读|AI 導讀|AI overview|AI 要約
@@ -73,21 +98,6 @@ AI 导读|AI 導讀|AI overview|AI 要約
       return [parts[0], parts];
     }),
 );
-function tr(text) {
+export function tr(text: string) {
   return phrases.get(text)?.[Number(db?.lang || 0)] || text;
-}
-function localize() {
-  document.documentElement.lang = ["zh-CN", "zh-TW", "en", "ja"][db.lang || 0];
-  $("#query").placeholder = tr("搜索播客，或粘贴 RSS、YouTube、小宇宙链接");
-  for (let b of document.querySelectorAll(
-    "aside>.small,aside>button,header>button",
-  )) {
-    const node = [...b.childNodes].find(
-      (n) => n.nodeType === 3 && n.textContent.trim(),
-    );
-    if (node) {
-      b.dataset.label ||= node.textContent.trim();
-      node.textContent = tr(b.dataset.label);
-    }
-  }
 }

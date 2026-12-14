@@ -1,26 +1,27 @@
-function seconds(t) {
+import type { Cue } from "./types";
+export function seconds(t: unknown) {
   return String(t)
     .replace(",", ".")
     .split(":")
     .reduce((v, x) => v * 60 + Number(x), 0);
 }
-function parseCaptions(text) {
-  const clean = (s) =>
+export function parseCaptions(text: string) {
+  const clean = (s: unknown) =>
     String(s || "")
       .replace(/<[^>]*>/g, "")
       .replace(/&amp;/g, "&")
       .replace(/&nbsp;/g, " ")
       .replace(/&#39;/g, "'")
       .trim();
-  const lines = [];
-  function add(t, end, raw, zh) {
-    const line = { t: seconds(t), text: clean(raw) };
+  const lines: Cue[] = [];
+  function add(t: unknown, end: unknown, raw: unknown, zh?: unknown) {
+    const line: Cue = { t: seconds(t), text: clean(raw) };
     if (!isFinite(line.t) || line.t < 0 || !line.text) return;
     if (seconds(end) > line.t) line.end = seconds(end);
     if (zh) line.zh = clean(zh);
     lines.push(line);
   }
-  if (/^\s*[\[{]/.test(text)) {
+  if (/^\s*(?:\{|\[\s*[\]{])/.test(text)) {
     const json = JSON.parse(text);
     for (const x of json.segments || json)
       add(
@@ -31,7 +32,14 @@ function parseCaptions(text) {
       );
   } else {
     let prev = "";
-    for (const block of text.replace(/\r/g, "").split(/\n\s*\n/)) {
+    // Single-slice CrispASR jobs can return console cues instead of SRT.
+    const normalized = text
+      .replace(/\r/g, "")
+      .replace(
+        /^[ \t]*\[(\d+:\d+:\d+[.,]\d+)\s*-->\s*(\d+:\d+:\d+[.,]\d+)\][ \t]*(.*)$/gm,
+        "$1 --> $2\n$3\n",
+      );
+    for (const block of normalized.split(/\n\s*\n/)) {
       const m = block.match(
         /(\d+:\d+(?::\d+)?[.,]\d+)\s*-->\s*(\d+:\d+(?::\d+)?[.,]\d+)[^\n]*\n([\s\S]+)/,
       );
@@ -39,18 +47,18 @@ function parseCaptions(text) {
       const parts = m[3].split("\n").map(clean).filter(Boolean);
       if (parts.length > 1 && parts[0] === prev) parts.shift();
       if (parts.length) {
-        prev = parts.at(-1);
+        prev = parts.at(-1)!;
         add(m[1], m[2], parts.join(" "));
       }
     }
   }
   return lines.sort((a, b) => a.t - b.t);
 }
-function cueEnd(lines, i) {
+export function cueEnd(lines: Cue[], i: number) {
   const line = lines[i];
   return line.end ?? lines[i + 1]?.t ?? line.t + 5;
 }
-function activeCue(lines, t) {
+export function activeCue(lines: Cue[], t: number) {
   let left = 0,
     right = lines.length;
   while (left < right) {
@@ -60,7 +68,7 @@ function activeCue(lines, t) {
   }
   return left && t < cueEnd(lines, left - 1) ? left - 1 : -1;
 }
-function stamp(t, format) {
+export function stamp(t: number, format: string) {
   const units = format === "ass" ? 100 : 1000;
   const ticks = Math.max(0, Math.round(t * units)),
     s = Math.floor(ticks / units);
@@ -72,13 +80,18 @@ function stamp(t, format) {
     String(ticks % units).padStart(units === 100 ? 2 : 3, "0")
   );
 }
-function captionText(l, lang) {
+export function captionText(l: Cue, lang: string) {
   if (lang === "原文") return l.text;
   if (lang === "中文") return l.zh || "";
   return [l.text, l.zh].filter(Boolean).join("\n");
 }
-function exportCaptions(lines, format, lang, offset = 0) {
-  const parts = [];
+export function exportCaptions(
+  lines: Cue[],
+  format: string,
+  lang: string,
+  offset = 0,
+) {
+  const parts: unknown[] = [];
   lines.forEach((l, i) => {
     const text = captionText(l, lang);
     if (!text) return;
@@ -126,5 +139,3 @@ function exportCaptions(lines, format, lang, offset = 0) {
     );
   return (format === "vtt" ? "WEBVTT\n\n" : "") + parts.join("\n\n") + "\n";
 }
-if (typeof module !== "undefined")
-  module.exports = { seconds, parseCaptions, exportCaptions, activeCue, stamp };

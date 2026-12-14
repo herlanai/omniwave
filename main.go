@@ -4,7 +4,6 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
-	"embed"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -22,17 +21,18 @@ import (
 	"github.com/herlanai/omnifuse"
 	"github.com/herlanai/omnigo"
 	"github.com/herlanai/omnilog"
+	"github.com/herlanai/omnison"
 )
 
-//go:embed web
-var assets embed.FS
+const productName = "OmniWave"
 
 type service struct {
-	jobs      sync.Map
-	modelLock sync.Mutex
-	dir       string
-	log       *omnilog.Logger
-	client    *http.Client
+	jobs           sync.Map
+	modelLock      sync.Mutex
+	dir            string
+	keyringService string
+	log            *omnilog.Logger
+	client         *http.Client
 }
 
 func newService(log *omnilog.Logger) (*service, error) {
@@ -40,32 +40,61 @@ func newService(log *omnilog.Logger) (*service, error) {
 	if err != nil {
 		return nil, err
 	}
-	d = filepath.Join(d, "OmniCast", "library")
-	return &service{dir: d, log: log, client: &http.Client{Timeout: 30 * time.Minute}}, os.MkdirAll(d, 0700)
+	return openService(d, log)
 }
-func main() {
+
+func openService(configDir string, log *omnilog.Logger) (*service, error) {
+	// Keep existing libraries, models and credentials together without moving user data.
+	const legacyName = "OmniCast"
+	name := productName
+	if _, err := os.Stat(filepath.Join(configDir, name, "library")); os.IsNotExist(err) {
+		if _, err := os.Stat(filepath.Join(configDir, legacyName, "library")); err == nil {
+			name = legacyName
+		} else if !os.IsNotExist(err) {
+			return nil, err
+		}
+	}
+	dir := filepath.Join(configDir, name, "library")
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		return nil, err
+	}
+	return &service{dir: dir, keyringService: name, log: log, client: &http.Client{Timeout: 30 * time.Minute}}, nil
+}
+
+func newDesktopApp(s *service) (*omnigo.Application, error) {
+	root, err := fs.Sub(assets, "web-dist")
+	if err != nil {
+		return nil, err
+	}
+	return omnigo.New(omnigo.Options{
+		Name: productName,
+		Window: &omnigo.WindowOptions{
+			Title: productName, URL: "/",
+			Width: 1280, Height: 840, MinWidth: 800, MinHeight: 560,
+			TitleBarStyle:        omnigo.TitleBarHidden,
+			TrafficLightPosition: &omnigo.Point{X: 17, Y: 14},
+		},
+		Assets:        root,
+		Registrations: []omnigo.Registration{omnigo.Route("/api/", s)},
+	})
+}
+
+func buildApp(log *omnilog.Logger) (*omnigo.Application, error) {
+	var app *omnigo.Application
+	_, err := omnifuse.Build(log, newService, newDesktopApp, omnifuse.Into(&app))
+	return app, err
+}
+
+func runDesktop() {
 	if runtime.GOOS == "darwin" {
 		// Finder launches applications with a minimal PATH.
 		os.Setenv("PATH", os.Getenv("PATH")+":/opt/homebrew/bin:/usr/local/bin")
 	}
 	log := omnilog.New(os.Stderr)
-	var app *omnigo.Application
-	container, err := omnifuse.New(omnifuse.Supply(log), omnifuse.Provide(newService), omnifuse.Invoke(func(s *service) error {
-		root, e := fs.Sub(assets, "web")
-		if e != nil {
-			return e
-		}
-		app, e = omnigo.New(omnigo.Options{Name: "OmniCast", Window: &omnigo.WindowOptions{Title: "OmniCast", URL: "/", Width: 1280, Height: 840, MinWidth: 800, MinHeight: 560, TitleBarStyle: omnigo.TitleBarHidden, TrafficLightPosition: &omnigo.Point{X: 17, Y: 14}}, Assets: root, Registrations: []omnigo.Registration{omnigo.Route("/api/", s)}})
-		return e
-	}))
-	ctx := context.Background()
+	app, err := buildApp(log)
 	if err == nil {
-		err = container.Start(ctx)
-	}
-	if err == nil {
-		log.Info().Msg("OmniCast started")
+		log.Info().Msg(productName + " started")
 		err = app.RunMain()
-		container.Stop(ctx)
 	}
 	if err != nil {
 		log.Error().Str("error", err.Error()).Msg("startup failed")
@@ -75,8 +104,41 @@ func main() {
 func id(key string) string { return fmt.Sprintf("%x", sha256.Sum256([]byte(key))) }
 
 type request struct {
-	Key, URL, Text, Model, Base, Secret string
-	Data                                json.RawMessage
+	Key, URL, AudioURL, Text, Model, Base, Secret string
+	ETag, LastModified                            string
+	Keys                                          []string
+	data                                          json.RawMessage
+}
+
+// Only saves carry arbitrary JSON. Keep it opaque so identifiers and unrecognized
+// library fields round-trip exactly, without forcing all requests onto the fallback codec.
+func decodeRequest(op string, body []byte, q *request) error {
+	if op != "save" {
+		return omnison.Unmarshal(body, q)
+	}
+	var save struct {
+		Key  string
+		Data json.RawMessage
+	}
+	if err := omnison.Unmarshal(body, &save); err != nil {
+		return err
+	}
+	if len(save.Data) == 0 {
+		return fmt.Errorf("missing save data")
+	}
+	q.Key, q.data = save.Key, save.Data
+	return nil
+}
+
+func writeJSON(w http.ResponseWriter, status int, value any) {
+	body, err := omnison.Append(nil, value)
+	if err != nil {
+		http.Error(w, "无法编码 JSON 响应", http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	w.Write(append(body, '\n'))
 }
 
 func (s *service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -86,24 +148,33 @@ func (s *service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Cache-Control", "no-store")
-	if r.Method == "GET" && regexp.MustCompile("^/api/media/[a-f0-9]{64}$").MatchString(r.URL.Path) {
+	if (r.Method == "GET" || r.Method == "HEAD") && regexp.MustCompile("^/api/media/[a-f0-9]{64}$").MatchString(r.URL.Path) {
 		w.Header().Set("Content-Security-Policy", "default-src 'none'; sandbox")
 		http.ServeFile(w, r, filepath.Join(s.dir, filepath.Base(r.URL.Path)+".media"))
 		return
 	}
-	if r.URL.Path == "/api/import" && r.Method == "POST" && r.Header.Get("X-Omnicast") == "1" {
+	if r.URL.Path == "/api/import" && r.Method == "POST" && r.Header.Get("X-OmniWave") == "1" {
 		s.importMedia(w, r)
 		return
 	}
-	var q request
-	if r.Method != "POST" || r.Header.Get("X-Omnicast") != "1" || json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<20)).Decode(&q) != nil {
+	if r.Method != "POST" || r.Header.Get("X-OmniWave") != "1" {
 		http.Error(w, "Invalid request", 400)
 		return
 	}
 	op := r.URL.Path[5:]
+	var q request
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 64<<20))
+	if err != nil || decodeRequest(op, body, &q) != nil {
+		http.Error(w, "Invalid request", 400)
+		return
+	}
 	var result any
-	var err error
 	switch op {
+	case "translate", "translateAI":
+		// The desktop host normally ends writes after 20s. A local AI model
+		// may need longer on its first request.
+		_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(125 * time.Second))
+		result, err = s.run(r.Context(), op, q)
 	case "job", "cancel":
 		value, ok := s.jobs.Load(q.Key)
 		if !ok {
@@ -113,7 +184,7 @@ func (s *service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		job := value.(*task)
 		if op == "cancel" {
 			job.cancel()
-			json.NewEncoder(w).Encode(true)
+			writeJSON(w, http.StatusOK, true)
 			return
 		}
 		select {
@@ -124,11 +195,19 @@ func (s *service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			if progress := job.stage.Load(); progress != nil {
 				w.Header().Set("X-Stage", progress.(string))
 			}
-			w.WriteHeader(202)
-			json.NewEncoder(w).Encode(q.Key)
+			if preview := job.preview.Swap(nil); preview != nil {
+				writeJSON(w, http.StatusAccepted, struct {
+					Key     string `json:"key"`
+					Preview *Feed  `json:"preview"`
+				}{q.Key, preview})
+			} else if partial := job.takeCaptions(); partial != "" {
+				writeJSON(w, http.StatusAccepted, map[string]string{"key": q.Key, "partial": partial})
+			} else {
+				writeJSON(w, http.StatusAccepted, q.Key)
+			}
 			return
 		}
-	case "installModel", "download", "asr", "ai", "feed", "youtube", "translate", "captions", "search", "channelSearch":
+	case "installModel", "download", "asr", "ai", "feed", "youtube", "captions", "search", "channelSearch":
 		s.log.Info().Str("operation", op).Msg("started")
 		token := rand.Text()
 		ch := make(chan outcome, 1)
@@ -145,8 +224,7 @@ func (s *service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			ch <- outcome{data, e}
 			time.AfterFunc(5*time.Minute, func() { s.jobs.Delete(token) })
 		}()
-		w.WriteHeader(202)
-		json.NewEncoder(w).Encode(token)
+		writeJSON(w, http.StatusAccepted, token)
 		return
 	default:
 		result, err = s.run(r.Context(), op, q)
@@ -161,8 +239,7 @@ func (s *service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.Write(png)
 		return
 	}
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(result)
+	writeJSON(w, http.StatusOK, result)
 }
 func atomicWrite(path string, src io.Reader) error {
 	f, e := os.CreateTemp(filepath.Dir(path), "part-")
@@ -181,11 +258,19 @@ func atomicWrite(path string, src io.Reader) error {
 	return os.Rename(f.Name(), path)
 }
 func (s *service) get(ctx context.Context, u string) (io.ReadCloser, error) {
+	res, err := s.getResponse(ctx, u)
+	if err != nil {
+		return nil, err
+	}
+	return res.Body, nil
+}
+
+func (s *service) getResponse(ctx context.Context, u string) (*http.Response, error) {
 	req, e := http.NewRequestWithContext(ctx, "GET", u, nil)
 	if e != nil {
 		return nil, e
 	}
-	req.Header.Set("User-Agent", "Mozilla/5.0 OmniCast/1.0")
+	req.Header.Set("User-Agent", "Mozilla/5.0 "+productName+"/1.0")
 	res, e := s.client.Do(req)
 	if e != nil {
 		return nil, e
@@ -194,7 +279,7 @@ func (s *service) get(ctx context.Context, u string) (io.ReadCloser, error) {
 		res.Body.Close()
 		return nil, fmt.Errorf("HTTP %s", res.Status)
 	}
-	return res.Body, nil
+	return res, nil
 }
 func account(q request) string {
 	u, _ := url.Parse(q.Base)

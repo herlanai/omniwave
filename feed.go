@@ -1,30 +1,43 @@
 package main
 
 import (
+	"bytes"
 	"context"
-	"encoding/json"
 	"fmt"
-	"github.com/mmcdole/gofeed"
+	"io"
+	"net/http"
 	"net/url"
-
-	"regexp"
+	"path"
 	"strings"
 	"time"
+
+	"github.com/mmcdole/gofeed"
 )
 
 type Episode struct {
 	Title, URL, Link, Image, Caption, Date, Duration string
+	Description                                      string `json:",omitempty"`
 	YouTube                                          bool
+	Video                                            bool   `json:",omitempty"`
+	AudioURL                                         string `json:",omitempty"`
+	VideoURL                                         string `json:",omitempty"`
 }
 type Feed struct {
-	Stream            *Episode `json:",omitempty"`
-	Title, URL, Image string
-	Episodes          []Episode
+	Stream             *Episode `json:",omitempty"`
+	Title, URL, Image  string
+	Episodes           []Episode
+	Description        string `json:",omitempty"`
+	ETag, LastModified string `json:",omitempty"`
+	Unchanged          bool   `json:",omitempty"`
 }
 
 func (s *service) feed(ctx context.Context, raw string) (Feed, error) {
+	return s.fetchFeed(ctx, request{URL: raw})
+}
+func (s *service) fetchFeed(ctx context.Context, q request) (Feed, error) {
 	var f Feed
-	ctx, cancel := context.WithTimeout(ctx, 90*time.Second)
+	raw := strings.TrimSpace(q.URL)
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	if strings.HasPrefix(raw, "@") {
 		raw = "https://www.youtube.com/" + raw
@@ -33,43 +46,140 @@ func (s *service) feed(ctx context.Context, raw string) (Feed, error) {
 	if e != nil || u.Host == "" || (u.Scheme != "https" && u.Scheme != "http") {
 		return f, fmt.Errorf("请输入 HTTP(S) 订阅地址")
 	}
-	h := strings.TrimPrefix(u.Hostname(), "www.")
-	if youtubeHost(u.Hostname()) {
+	host := strings.TrimPrefix(strings.ToLower(u.Hostname()), "www.")
+	if host == "podcasts.apple.com" {
+		return s.appleFeed(ctx, u)
+	}
+	if host == "feed.xyzfm.space" && xyzID.MatchString(strings.Trim(u.Path, "/")) {
+		raw = xyzBase + "/podcast/" + strings.Trim(u.Path, "/")
+	}
+	if youtubeHost(u.Hostname()) && u.Path != "/feeds/videos.xml" {
+		if id := s.channelID(ctx, u); id != "" {
+			atom := "https://www.youtube.com/feeds/videos.xml?channel_id=" + id
+			if f, err := s.readFeed(ctx, atom, q); err == nil {
+				return f, nil
+			}
+		}
 		return channel(ctx, raw)
 	}
-	if h == "podcasts.apple.com" {
-		match := regexp.MustCompile("/id([0-9]+)").FindStringSubmatch(u.Path)
-		if match == nil {
-			return f, fmt.Errorf("Apple Podcasts 链接缺少 ID")
-		}
-		body, e := s.read(ctx, "https://itunes.apple.com/lookup?id="+match[1])
-		if e != nil {
-			return f, e
-		}
-		var a struct{ Results []struct{ FeedURL string } }
-		if json.Unmarshal([]byte(body), &a) != nil || len(a.Results) == 0 {
-			return f, fmt.Errorf("未找到播客")
-		}
-		raw = a.Results[0].FeedURL
-	}
-	b, e := s.read(ctx, raw)
+	return s.readFeed(ctx, raw, q)
+}
+
+func (s *service) readFeed(ctx context.Context, raw string, q request) (Feed, error) {
+	var f Feed
+	req, e := http.NewRequestWithContext(ctx, http.MethodGet, raw, nil)
 	if e != nil {
 		return f, e
 	}
-	if h == "xiaoyuzhoufm.com" {
-		return xiaoyuzhou(raw, b)
+	u := req.URL
+	req.Header.Set("User-Agent", "Mozilla/5.0 "+productName+"/1.0")
+	if q.ETag != "" {
+		req.Header.Set("If-None-Match", q.ETag)
 	}
-	feed, e := gofeed.NewParser().ParseString(b)
+	if q.LastModified != "" {
+		req.Header.Set("If-Modified-Since", q.LastModified)
+	}
+	res, e := s.client.Do(req)
+	if e != nil {
+		return f, e
+	}
+	defer res.Body.Close()
+	if res.StatusCode == 304 && (q.ETag != "" || q.LastModified != "") {
+		return Feed{URL: raw, Unchanged: true}, nil
+	}
+	if res.StatusCode/100 != 2 {
+		return f, fmt.Errorf("HTTP %s", res.Status)
+	}
+	contentType := strings.ToLower(res.Header.Get("Content-Type"))
+	if isVideo(res.Request.URL.Path, contentType) || strings.HasPrefix(contentType, "audio/") {
+		title := path.Base(res.Request.URL.Path)
+		if title == "/" || title == "." {
+			title = u.Hostname()
+		}
+		ep := Episode{URL: raw, Link: raw, Title: title, Video: isVideo(res.Request.URL.Path, contentType)}
+		return Feed{URL: raw, Title: u.Hostname(), Episodes: []Episode{ep}, Stream: &ep}, nil
+	}
+	final := res.Request.URL
+	host := strings.ToLower(final.Hostname())
+	reader := io.LimitReader(res.Body, 24<<20)
+	if host == "xiaoyuzhoufm.com" || host == "www.xiaoyuzhoufm.com" {
+		return s.xyzPage(ctx, final, reader)
+	}
+	var body bytes.Buffer
+	// Publish the first few complete RSS entries while the archive continues downloading.
+	if job, ok := ctx.Value(taskKey{}).(*task); ok && !youtubeHost(host) && (res.ContentLength < 0 || res.ContentLength > 128<<10) {
+		if e := previewRSS(reader, &body, job, raw, final); e != nil {
+			return f, e
+		}
+	}
+	if _, e := body.ReadFrom(reader); e != nil {
+		return f, e
+	}
+	f, e = parseFeed(raw, final, body.String())
+	if e != nil && host == "feed.xyzfm.space" {
+		return f, fmt.Errorf("此小宇宙 RSS 暂不可用，请粘贴节目分享链接或搜索节目名称")
+	}
+	f.ETag = res.Header.Get("ETag")
+	f.LastModified = res.Header.Get("Last-Modified")
+	return f, e
+}
+
+func previewRSS(r io.Reader, body *bytes.Buffer, job *task, raw string, base *url.URL) error {
+	chunk := make([]byte, 16<<10)
+	for body.Len() < 512<<10 {
+		n, err := r.Read(chunk)
+		body.Write(chunk[:n])
+		if err == io.EOF {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		if bytes.Count(body.Bytes(), []byte("</item>")) >= 5 {
+			end := bytes.LastIndex(body.Bytes(), []byte("</item>")) + len("</item>")
+			if f, err := parseFeed(raw, base, string(body.Bytes()[:end])+"</channel></rss>"); err == nil {
+				job.preview.Store(&f)
+			}
+			break
+		}
+	}
+	return nil
+}
+
+func parseFeed(raw string, base *url.URL, xml string) (Feed, error) {
+	var f Feed
+	ytFeed := youtubeHost(base.Hostname()) && base.Path == "/feeds/videos.xml"
+	feed, e := gofeed.NewParser().ParseString(xml)
 	if e != nil {
 		return f, e
 	}
 	f.Title = feed.Title
+	f.Description = plainDescription(feed.Description, 3000)
 	f.URL = raw
 	if feed.Image != nil {
 		f.Image = feed.Image.URL
 	}
 	for _, item := range feed.Items {
 		ep := Episode{Title: item.Title, Link: item.Link, Image: f.Image}
+		description := item.Description
+		if description == "" {
+			description = item.Content
+		}
+		if description == "" && item.ITunesExt != nil {
+			description = item.ITunesExt.Summary
+		}
+		if ytFeed {
+			for _, g := range item.Extensions["media"]["group"] {
+				if d := g.Children["description"]; len(d) > 0 {
+					description = d[0].Value
+				}
+			}
+		}
+		limit := 4500
+		if len(f.Episodes) >= 40 {
+			limit = 500
+		}
+		ep.Description = plainDescription(description, limit)
 		if item.Image != nil {
 			ep.Image = item.Image.URL
 		}
@@ -79,11 +189,53 @@ func (s *service) feed(ctx context.Context, raw string) (Feed, error) {
 		if item.ITunesExt != nil {
 			ep.Duration = item.ITunesExt.Duration
 		}
-		for _, en := range item.Enclosures {
-			if !strings.HasPrefix(en.Type, "image/") {
-				ep.URL = en.URL
-				break
+		if ytFeed {
+			id := strings.TrimPrefix(item.GUID, "yt:video:")
+			if !youtubeID.MatchString(id) {
+				continue
 			}
+			ep.YouTube, ep.Video = true, true
+			ep.URL = "https://www.youtube.com/watch?v=" + id
+			ep.Link = ep.URL
+			ep.Image = "https://i.ytimg.com/vi/" + id + "/hqdefault.jpg"
+			if f.Image == "" {
+				f.Image = ep.Image
+			}
+		} else {
+			choose := func(raw, typ string) {
+				if raw == "" || strings.HasPrefix(typ, "image/") {
+					return
+				}
+				link, err := base.Parse(raw)
+				if err != nil || (link.Scheme != "https" && link.Scheme != "http") {
+					return
+				}
+				if isVideo(link.Path, typ) {
+					if !ep.Video {
+						ep.URL, ep.Video = link.String(), true
+					}
+				} else {
+					if ep.URL == "" {
+						ep.URL = link.String()
+					}
+					if ep.AudioURL == "" && strings.HasPrefix(typ, "audio/") {
+						ep.AudioURL = link.String()
+					}
+				}
+			}
+			for _, en := range item.Enclosures {
+				choose(en.URL, en.Type)
+			}
+			for _, m := range item.Extensions["media"]["content"] {
+				if m.Attrs["medium"] == "video" {
+					choose(m.Attrs["url"], "video/*")
+				} else if isVideo(m.Attrs["url"], m.Attrs["type"]) {
+					choose(m.Attrs["url"], m.Attrs["type"])
+				}
+			}
+		}
+		if !ep.Video {
+			ep.AudioURL = ""
 		}
 		for _, t := range item.Extensions["podcast"]["transcript"] {
 			if t.Attrs["url"] != "" {
@@ -102,41 +254,17 @@ func (s *service) feed(ctx context.Context, raw string) (Feed, error) {
 	}
 	return f, nil
 }
-func xiaoyuzhou(raw, b string) (Feed, error) {
-	f := Feed{URL: raw}
-	match := regexp.MustCompile(`(?s)<script[^>]*id="__NEXT_DATA__"[^>]*>(.*?)</script>`).FindStringSubmatch(b)
-	if match != nil {
-		type entry struct {
-			Title, Eid string
-			Enclosure  struct{ URL string }
-			Image      struct{ PicUrl string }
-			Podcast    struct{ Title string }
-		}
-		var data struct {
-			Props struct {
-				PageProps struct {
-					Podcast  entry
-					Episode  entry
-					Episodes []entry
-				}
-			}
-		}
-		json.Unmarshal([]byte(match[1]), &data)
-		p := data.Props.PageProps
-		f.Title = p.Podcast.Title
-		f.Image = p.Podcast.Image.PicUrl
-		if p.Episode.Eid != "" {
-			p.Episodes = []entry{p.Episode}
-			f.Title = p.Episode.Podcast.Title
-		}
-		for _, v := range p.Episodes {
-			if v.Enclosure.URL != "" {
-				f.Episodes = append(f.Episodes, Episode{Title: v.Title, URL: v.Enclosure.URL, Link: "https://www.xiaoyuzhoufm.com/episode/" + v.Eid, Image: f.Image})
-			}
-		}
+
+func isVideo(filename, typ string) bool {
+	if strings.HasPrefix(strings.ToLower(typ), "video/") {
+		return true
 	}
-	if len(f.Episodes) == 0 {
-		return f, fmt.Errorf("无法读取小宇宙页面，请尝试搜索节目名称")
+	if strings.HasPrefix(strings.ToLower(typ), "audio/") {
+		return false
 	}
-	return f, nil
+	switch strings.ToLower(path.Ext(filename)) {
+	case ".mp4", ".m4v", ".webm", ".mov":
+		return true
+	}
+	return false
 }

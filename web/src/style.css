@@ -55,13 +55,9 @@ footer {
   align-items: center;
   gap: 10px;
 }
-strong {
-  font:
-    bold 24px Georgia,
-    serif;
-  color: #244788;
-  letter-spacing: -1.3px;
-  margin: 0 9px 26px;
+.brand {
+  margin: 0 6px 26px;
+  flex: none;
 }
 #toggle {
   background: var(--accent);
@@ -71,9 +67,14 @@ strong {
   height: 35px;
   justify-content: center;
 }
-strong img {
+.brand img:first-child {
+  flex: none;
   box-shadow: 0 4px 10px #264f9d2b;
   border-radius: 10px;
+}
+.wordmark {
+  min-width: 0;
+  height: auto;
 }
 button,
 input,
@@ -225,7 +226,7 @@ h3 {
   padding: 28px 36px 30px;
   border-radius: 24px;
   background:
-    url(orbit.svg) center/100% 100% no-repeat,
+    url(/orbit.svg) center/100% 100% no-repeat,
     radial-gradient(
       circle at 72% 72%,
       #fff 0%,
@@ -532,6 +533,13 @@ input[type="range"] {
   height: 4px;
   cursor: pointer;
 }
+#seek:disabled {
+  cursor: default;
+}
+.transport time {
+  flex: none;
+  white-space: nowrap;
+}
 #volume {
   max-width: 78px;
 }
@@ -644,16 +652,58 @@ dialog h2 {
   background: var(--selected);
   padding: 1px 5px;
 }
-#dock:not([hidden]) {
+#workspace {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+}
+#dock {
   position: fixed;
   right: 20px;
   bottom: 114px;
   width: min(32vw, 54vh);
+  aspect-ratio: 16 / 9;
   overflow: hidden;
   background: #10182c;
   z-index: 2;
   border-radius: 12px;
   box-shadow: 0 6px 35px #0003;
+}
+.media-column {
+  display: contents;
+}
+.video-info {
+  display: none;
+}
+.watching #dock:not(.wide) {
+  position: relative;
+  inset: auto;
+  width: min(48%, 105vh);
+  align-self: flex-start;
+  margin: 18px 0 0 3%;
+}
+.watching .videoButtons [data-a="episode"] {
+  display: none;
+}
+.watching:has(#dock:not([hidden])) .engine {
+  flex-wrap: wrap;
+}
+.watching:has(#dock:not([hidden])) .tab button {
+  padding: 7px;
+  gap: 5px;
+}
+.watching:has(#dock:not([hidden])) .tab {
+  gap: 4px;
+}
+@media (max-width: 1190px) {
+  #workspace.watching {
+    flex-direction: column;
+  }
+  .watching #dock:not(.wide) {
+    width: min(94%, 61vh);
+    align-self: center;
+    margin: 6px 0 12px;
+  }
 }
 canvas {
   width: 100%;
@@ -674,8 +724,8 @@ canvas {
   aside {
     padding: 48px 8px 14px;
   }
-  aside strong {
-    font-size: 21px;
+  .brand {
+    margin-inline: 4px;
     gap: 6px;
   }
   .hero p {
@@ -737,8 +787,10 @@ canvas {
   margin-bottom: 12px;
 }
 .tool-status strong {
-  font-size: 14px;
-  letter-spacing: 0;
+  font:
+    bold 14px Georgia,
+    serif;
+  color: #244788;
   margin: 0 0 4px;
 }
 .tool-status p {
@@ -748,7 +800,7 @@ canvas {
   aside {
     padding-bottom: 10px;
   }
-  aside strong {
+  .brand {
     margin-bottom: 14px;
   }
   aside button {
@@ -841,10 +893,6 @@ canvas {
   color: var(--muted);
 }
 @media (max-width: 1050px) {
-  body:has(#dock:not([hidden])) .asr-panel {
-    margin-left: 0;
-    width: 62%;
-  }
   .engine {
     flex-wrap: wrap;
     gap: 4px;
@@ -858,10 +906,7 @@ canvas {
 .asr-panel p {
   text-wrap: balance;
 }
-body:has(#dock:not([hidden])) .asr-panel {
-  margin-left: max(0px, calc(30% - 240px));
-  width: min(60%, 480px);
-}
+
 [hidden] {
   display: none !important;
 }
@@ -881,7 +926,7 @@ footer > #now {
 #dock video {
   display: block;
   width: 100%;
-  max-height: 32vh;
+  height: 100%;
   object-fit: contain;
 }
 #dock.wide:not([hidden]) {
@@ -889,8 +934,11 @@ footer > #now {
   right: 50%;
   transform: translateX(50%);
 }
-#dock.wide video {
-  max-height: 72vh;
+#dock.wide {
+  box-shadow: 0 0 0 100vmax #081022b8;
+}
+#picture {
+  cursor: pointer;
 }
 #videoCaption {
   position: absolute;
@@ -923,16 +971,27 @@ footer > #now {
   display: flex;
   gap: 4px;
   opacity: 0;
+  transition: opacity 0.15s;
+}
+/* Cross-origin frames can take the pointer without triggering #dock:hover. */
+:where(#dock:has(#youtubeFrame:not([hidden]))) .videoButtons {
+  opacity: 0.72;
 }
 #dock:hover .videoButtons,
-.videoButtons:focus-within {
+.videoButtons:has(:focus-visible) {
   opacity: 1;
 }
 .videoButtons button {
   background: #10204ba8;
   color: white;
-  font-size: 19px;
-  padding: 5px 9px;
+  padding: 8px;
+}
+.videoButtons button:hover {
+  background: #10204bdb;
+}
+body:has(#dock.wide) [data-a="videoSize"] svg:first-of-type,
+body:not(:has(#dock.wide)) [data-a="videoSize"] svg:last-of-type {
+  display: none;
 }
 .cue-tools {
   background: #f4f7fe;
@@ -1084,4 +1143,352 @@ aside {
 }
 #subs:not(:empty) {
   min-height: 46px;
+}
+
+.tech-picks {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 14px;
+}
+.tech-pick {
+  display: flex;
+  align-items: center;
+  border: 1px solid var(--line);
+  border-radius: 15px;
+  padding-right: 6px;
+}
+.tech-pick .grow {
+  min-width: 0;
+  font-weight: 600;
+  border-radius: 14px;
+}
+.tech-pick small {
+  font-weight: 400;
+  margin-top: 2px;
+}
+.tech-mark {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 46px;
+  height: 46px;
+  border-radius: 10px;
+  background: #172136;
+  color: #b6f8db;
+  font:
+    800 17px/1 Georgia,
+    serif;
+  letter-spacing: -0.6px;
+}
+.mark-1 {
+  background: #dfeeff;
+  color: #224994;
+}
+.mark-2 {
+  background: #4b387e;
+  color: #ffdcc0;
+}
+.mark-3 {
+  background: #ffd485;
+  color: #57290e;
+}
+.episode-badges {
+  display: inline-flex;
+  align-items: center;
+  vertical-align: middle;
+  flex: none;
+  gap: 5px;
+  margin-right: 8px;
+}
+.episode-badges > span {
+  border-radius: 5px;
+  padding: 2px 6px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.4;
+  white-space: nowrap;
+  color: #526581;
+  background: #eef2f7;
+}
+.episode-badges .video-label {
+  color: var(--accent);
+  background: var(--selected);
+}
+.episode-badges .audio-label {
+  color: #614b99;
+  background: #f0edfc;
+}
+.episode-badges .has-captions {
+  color: #116953;
+  background: #dcf5eb;
+}
+.play-state {
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: #eff4ff;
+  margin: 12px 0;
+}
+
+#youtubeFrame {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: none;
+}
+#dock:has(#youtubeFrame:not([hidden])) {
+  min-height: 200px;
+}
+body:has(#youtubeFrame:not([hidden])) [data-a="loop"],
+.youtube-tools #timer {
+  display: none;
+}
+footer > .youtube-tools {
+  flex: none;
+  width: auto;
+}
+.youtube-tools #volume {
+  display: block;
+  width: clamp(48px, 5vw, 62px);
+}
+@media (max-width: 1000px) {
+  footer > .youtube-tools {
+    gap: 1px;
+  }
+  footer > .youtube-tools button {
+    padding: 5px;
+  }
+}
+
+#subs .tech-mark {
+  width: 27px;
+  height: 27px;
+  font-size: 10px;
+  border-radius: 7px;
+}
+@media (min-width: 1191px) {
+  .watching .media-column:has(#dock:not([hidden]):not(.wide)) {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    min-width: 0;
+    width: min(48%, 105vh);
+    margin: 18px 0 0 3%;
+  }
+  .watching #dock:not(.wide) {
+    margin: 0;
+    width: 100%;
+    flex: none;
+  }
+  .watching #dock:not([hidden]):not(.wide) + .video-info {
+    display: block;
+    overflow: auto;
+    min-height: 0;
+    padding: 18px 10px 32px 2px;
+    overflow-wrap: anywhere;
+    user-select: text;
+  }
+  .watching:has(#dock:not([hidden]):not(.wide)) .episode-intro {
+    display: none;
+  }
+}
+.video-info h3 {
+  font-size: 17px;
+  line-height: 1.45;
+  margin-bottom: 6px;
+}
+.video-info h4 {
+  margin: 16px 0 6px;
+}
+.video-info .article,
+.episode-intro .article {
+  font-size: 14px;
+  line-height: 1.75;
+  margin: 6px 0;
+  color: var(--muted);
+}
+.episode-intro {
+  margin-top: 10px;
+  overflow-wrap: anywhere;
+}
+.episode-intro summary {
+  cursor: pointer;
+  font-size: 13px;
+  color: var(--accent);
+}
+.show-description {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  max-height: 8em;
+  overflow: auto;
+}
+.welcome {
+  background: linear-gradient(110deg, #e7efff, #f5f8ff 65%, #fff3eb);
+  padding: 18px 20px;
+  border-radius: 18px;
+  margin: 0 0 14px;
+}
+.welcome h2 {
+  margin: 0 0 4px;
+  font-size: 17px;
+}
+.welcome p {
+  margin: 0;
+}
+.home-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(235px, 28%);
+  gap: 3%;
+}
+.home-layout > div,
+.home-grid,
+.home-side {
+  min-width: 0;
+}
+.home-heading {
+  margin: 6px 0 12px;
+  gap: 4px;
+}
+.home-heading h2 {
+  margin: 0;
+  font-size: 17px;
+}
+.home-heading button {
+  font-size: 13px;
+  color: var(--muted);
+  padding: 7px;
+  gap: 4px;
+}
+.home-heading .active {
+  color: var(--accent);
+}
+.home-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 22px 18px;
+}
+.home-card,
+.home-subs button {
+  display: block;
+  padding: 0;
+  min-width: 0;
+  align-self: start;
+}
+.home-card:hover,
+.home-subs button:hover {
+  background: transparent;
+  color: var(--accent);
+}
+.home-art {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  position: relative;
+  aspect-ratio: 16/9;
+  border-radius: 14px;
+  overflow: hidden;
+  background: var(--blue);
+  color: white;
+  isolation: isolate;
+}
+.home-art img {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  inset: 0;
+  transition: transform 0.25s;
+  z-index: 1;
+}
+.home-art svg {
+  width: 36px;
+  height: 36px;
+}
+.home-art > .episode-badges {
+  position: absolute;
+  top: 9px;
+  left: 9px;
+  z-index: 2;
+}
+.home-art .episode-badges > span {
+  color: white;
+  background: rgb(12 22 45 / 82%);
+  padding: 3px 7px;
+}
+.home-art .episode-badges .has-captions {
+  background: rgb(6 96 78 / 94%);
+}
+.home-card:hover img {
+  transform: scale(1.035);
+}
+.home-card small {
+  margin: 9px 0 3px;
+  font-size: 12px;
+}
+.home-card b {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  line-height: 1.5;
+  font-weight: 600;
+}
+.home-show {
+  margin: 0 0 12px;
+}
+.home-show .grow {
+  padding: 2px;
+  font-weight: 600;
+}
+.home-show small {
+  font-size: 12px;
+  font-weight: 400;
+}
+.home-show .thumb,
+.home-show .tech-mark {
+  width: 44px;
+  height: 44px;
+  object-fit: cover;
+  border-radius: 11px;
+  flex: none;
+}
+.home-show [data-a="subscribeShow"] {
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  color: var(--accent);
+  padding: 5px;
+}
+.home-subs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+.home-subs .thumb,
+.home-subs .tech-mark {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1;
+  object-fit: cover;
+  margin-bottom: 6px;
+  border-radius: 12px;
+}
+.home-subs button {
+  font-size: 12px;
+  font-weight: 500;
+}
+.home-side .home-heading:not(:first-child) {
+  margin-top: 22px;
+}
+@media (max-width: 1030px) {
+  .home-layout {
+    display: block;
+  }
+  .home-side {
+    margin-top: 30px;
+  }
+  .home-subs {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+  .welcome {
+    flex-wrap: wrap;
+  }
 }

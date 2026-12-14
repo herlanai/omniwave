@@ -2,7 +2,6 @@ package main
 
 import (
 	"crypto/sha256"
-	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
@@ -38,6 +37,5 @@ func (s *service) importMedia(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "媒体保存失败", 500)
 		return
 	}
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(map[string]string{"key": key, "id": id(key)})
+	writeJSON(w, http.StatusOK, map[string]string{"key": key, "id": id(key)})
 }

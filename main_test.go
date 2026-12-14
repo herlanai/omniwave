@@ -3,7 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
-	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -15,12 +15,109 @@ import (
 	"testing"
 
 	"github.com/herlanai/omnilog"
+	"github.com/herlanai/omnison"
 	"github.com/zalando/go-keyring"
 )
 
-func testService(t *testing.T) *service {
-	return &service{dir: t.TempDir(), log: omnilog.New(io.Discard), client: http.DefaultClient}
+func TestCaptionStatus(t *testing.T) {
+	s := testService(t)
+	const key = "https://example.org/ep?a=1&b=2"
+	for k, data := range map[string]string{
+		key:       `{"lines":[{"text":"  "},{"t":2,"text":"hello","zh":"你好"}]}`,
+		"notes":   `{"notes":[{"text":"my note"}]}`,
+		"empty":   `{"lines":[{"text":" "}]}`,
+		"corrupt": `{"lines":`,
+	} {
+		if err := os.WriteFile(filepath.Join(s.dir, id(k)+".json"), []byte(data), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	body := `{"keys":["notes","empty","corrupt","missing","notes","` + key + `"]}`
+	req := httptest.NewRequest(http.MethodPost, "http://127.0.0.1:1234/api/captionStatus", strings.NewReader(body))
+	req.Header.Set("X-OmniWave", "1")
+	w := httptest.NewRecorder()
+	s.ServeHTTP(w, req)
+	var got map[string]bool
+	if w.Code != http.StatusOK || omnison.Unmarshal(w.Body.Bytes(), &got) != nil {
+		t.Fatalf("captionStatus: %d %s", w.Code, w.Body.String())
+	}
+	if _, unknown := got["corrupt"]; unknown || len(got) != 4 || !got[key] || got["notes"] || got["empty"] || got["missing"] {
+		t.Fatalf("unexpected status: %v", got)
+	}
+	if _, err := s.captionStatus(t.Context(), make([]string, 65)); err == nil {
+		t.Fatal("oversized batch accepted")
+	}
 }
+
+func TestBuildApp(t *testing.T) {
+	home := t.TempDir()
+	for _, key := range []string{"HOME", "USERPROFILE", "AppData", "XDG_CONFIG_HOME"} {
+		t.Setenv(key, home)
+	}
+	config, err := os.UserConfigDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	log := omnilog.New(io.Discard)
+	app, err := buildApp(log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if app.Name() != productName {
+		t.Fatalf("unexpected app name %q", app.Name())
+	}
+
+	// A service constructor failure must reach main before RunMain is called.
+	library := filepath.Join(config, productName, "library")
+	if err := os.Remove(library); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(library, nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	app, err = buildApp(log)
+	var pathErr *os.PathError
+	if app != nil || !errors.As(err, &pathErr) || pathErr.Path != library {
+		t.Fatalf("expected library error and no application, got app=%p err=%v", app, err)
+	}
+}
+
+func testService(t *testing.T) *service {
+	s, err := openService(t.TempDir(), omnilog.New(io.Discard))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s
+}
+
+func TestProductStorage(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		existing []string
+		want     string
+	}{
+		{"fresh", nil, "OmniWave"},
+		{"upgrade", []string{"OmniCast"}, "OmniCast"},
+		{"both", []string{"OmniCast", "OmniWave"}, "OmniWave"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := t.TempDir()
+			for _, name := range tc.existing {
+				if err := os.MkdirAll(filepath.Join(root, name, "library"), 0700); err != nil {
+					t.Fatal(err)
+				}
+			}
+			s, err := openService(root, omnilog.New(io.Discard))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if s.dir != filepath.Join(root, tc.want, "library") || s.keyringService != tc.want {
+				t.Fatalf("library %s, keyring %s", s.dir, s.keyringService)
+			}
+		})
+	}
+}
+
 func TestPodcast(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/audio" {
@@ -59,7 +156,7 @@ func TestPersistence(t *testing.T) {
 		code       int
 	}{{"save", "", 400}, {"save", "1", 200}, {"load", "1", 200}} {
 		r := httptest.NewRequest("POST", "http://127.0.0.1:1234/api/"+step.op, bytes.NewBufferString(`{"key":"library","data":{"count":3}}`))
-		r.Header.Set("X-Omnicast", step.header)
+		r.Header.Set("X-OmniWave", step.header)
 		w := httptest.NewRecorder()
 		s.ServeHTTP(w, r)
 		if w.Code != step.code || step.op == "load" && w.Body.String() != "{\"count\":3}\n" {
@@ -95,7 +192,7 @@ func TestYouTubeURLs(t *testing.T) {
 }
 func TestYouTubeCaptions(t *testing.T) {
 	var v video
-	err := json.Unmarshal([]byte(`{"url":"https://example.org/a.mp4","channel_url":"https://www.youtube.com/@channel","subtitles":{"en":[{"ext":"vtt","url":"official"}]},"automatic_captions":{"en":[{"ext":"vtt","url":"auto"}]}}`), &v)
+	err := omnison.Unmarshal([]byte(`{"url":"https://example.org/a.mp4","channel_url":"https://www.youtube.com/@channel","subtitles":{"en":[{"ext":"vtt","url":"official"}]},"automatic_captions":{"en":[{"ext":"vtt","url":"auto"}]}}`), &v)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -144,7 +241,7 @@ func TestASRProgressAndCancel(t *testing.T) {
 	progress.Write(nil)
 	for _, op := range []string{"job", "cancel"} {
 		r := httptest.NewRequest("POST", "http://127.0.0.1:1234/api/"+op, strings.NewReader(`{"key":"sample"}`))
-		r.Header.Set("X-Omnicast", "1")
+		r.Header.Set("X-OmniWave", "1")
 		w := httptest.NewRecorder()
 		s.ServeHTTP(w, r)
 		if op == "job" && (w.Code != 202 || w.Header().Get("X-Stage") != "model:50") {
@@ -181,7 +278,7 @@ func TestLocalImport(t *testing.T) {
 	s := testService(t)
 	for _, name := range []string{"sample.mp3", "renamed.mp3", "unsafe.html"} {
 		req := httptest.NewRequest("POST", "http://127.0.0.1:1234/api/import?name="+name, strings.NewReader("sample"))
-		req.Header.Set("X-Omnicast", "1")
+		req.Header.Set("X-OmniWave", "1")
 		w := httptest.NewRecorder()
 		s.ServeHTTP(w, req)
 		if name == "unsafe.html" {
@@ -191,12 +288,61 @@ func TestLocalImport(t *testing.T) {
 			continue
 		}
 		var result map[string]string
-		if json.Unmarshal(w.Body.Bytes(), &result) != nil || result["key"] != "local:"+id("sample") || result["id"] != id(result["key"]) {
+		if omnison.Unmarshal(w.Body.Bytes(), &result) != nil || result["key"] != "local:"+id("sample") || result["id"] != id(result["key"]) {
 			t.Fatal(w.Body.String())
 		}
 	}
 	files, _ := os.ReadDir(s.dir)
 	if len(files) != 1 {
 		t.Fatal("duplicate copies", len(files))
+	}
+}
+
+func TestJSONStorageCompatibility(t *testing.T) {
+	s := testService(t)
+	post := func(op, body string, code int) string {
+		t.Helper()
+		r := httptest.NewRequest(http.MethodPost, "http://127.0.0.1:1234/api/"+op, strings.NewReader(body))
+		r.Header.Set("X-OmniWave", "1")
+		w := httptest.NewRecorder()
+		s.ServeHTTP(w, r)
+		if w.Code != code {
+			t.Fatalf("%s status %d: %s", op, w.Code, w.Body.String())
+		}
+		if code == 200 && w.Header().Get("Content-Type") != "application/json" {
+			t.Fatalf("content type %s", w.Header().Get("Content-Type"))
+		}
+		return w.Body.String()
+	}
+	const old = `{"feeds":[{"Title":"节目 🌊","URL":"https://example.org/a"}],"extra":[9007199254740993,null,0.125]}`
+	if err := os.WriteFile(filepath.Join(s.dir, id("library")+".json"), []byte(old), 0600); err != nil {
+		t.Fatal(err)
+	}
+	const key = `{"key":"library","future":true}`
+	if got := post("load", key, 200); got != old+"\n" {
+		t.Fatal(got)
+	}
+	const updated = `{"liked":{},"extra":[9007199254740995,"引号\"和换行\n",true]}`
+	post("save", "{\n\"key\":\"library\",\n\"data\":"+updated+"\n}", 200)
+	for _, bad := range []string{`{"key":"library"}`, `{"key":"library","data": [}`, `{"key":"library","data":null} {}`} {
+		post("save", bad, 400)
+	}
+	if got := post("load", key, 200); got != updated+"\n" {
+		t.Fatal(got)
+	}
+	post("load", key+" {}", 400)
+}
+
+func TestJSONPreviewEnvelope(t *testing.T) {
+	s := testService(t)
+	job := &task{done: make(chan outcome, 1)}
+	job.preview.Store(&Feed{Title: "播客", Episodes: []Episode{{Title: "Talk", URL: "https://example.org/a", Video: true}}})
+	s.jobs.Store("p", job)
+	r := httptest.NewRequest("POST", "http://127.0.0.1:1234/api/job", strings.NewReader(`{"key":"p"}`))
+	r.Header.Set("X-OmniWave", "1")
+	w := httptest.NewRecorder()
+	s.ServeHTTP(w, r)
+	if w.Code != 202 || !strings.Contains(w.Body.String(), `"key":"p"`) || !strings.Contains(w.Body.String(), `"preview":{"Title":"播客"`) || !strings.Contains(w.Body.String(), `"Video":true`) {
+		t.Fatal(w.Code, w.Body.String())
 	}
 }

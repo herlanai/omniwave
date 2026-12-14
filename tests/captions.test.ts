@@ -1,6 +1,12 @@
-const { test } = require("node:test");
-const assert = require("node:assert/strict");
-const { seconds, parseCaptions } = require("../web/captions.js");
+import { test } from "vitest";
+import assert from "node:assert/strict";
+import {
+  seconds,
+  parseCaptions,
+  stamp,
+  activeCue,
+  exportCaptions,
+} from "@/lib/captions";
 test("SRT timecode and markup", () => {
   assert.deepEqual(
     parseCaptions("1\r\n01:02:03,500 --> 01:02:04,100\r\n<i>Hello</i>"),
@@ -31,7 +37,6 @@ test("Podcast JSON and Whisper", () => {
   );
 });
 
-const { exportCaptions, stamp, activeCue } = require("../web/captions.js");
 test("repeat lines survive import and the overlay clears in silent gaps", () => {
   const lines = parseCaptions(
     "1\n00:00:00,000 --> 00:00:01,000\nYes\n\n2\n00:00:02,000 --> 00:00:03,000\nYes",
@@ -60,4 +65,16 @@ test("all subtitle exports respect language and per-episode timing", () => {
   );
   assert.equal(parseCaptions(exportCaptions(lines, "vtt", "原文", -2))[0].t, 0);
   assert.deepEqual(parseCaptions(exportCaptions(lines, "json", "双语")), lines);
+});
+
+test("single-slice CrispASR console cues retain their times", () => {
+  assert.deepEqual(
+    parseCaptions(
+      "[00:00:00.000 --> 00:00:02.480]  Welcome.\n[00:00:02.480 --> 00:00:06.480]  Second line.\n",
+    ),
+    [
+      { t: 0, end: 2.48, text: "Welcome." },
+      { t: 2.48, end: 6.48, text: "Second line." },
+    ],
+  );
 });
