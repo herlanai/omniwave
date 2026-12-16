@@ -3,6 +3,8 @@ package main
 import (
 	"bytes"
 	"context"
+	_ "embed"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -11,8 +13,36 @@ import (
 	"strings"
 	"time"
 
+	"github.com/herlanai/omnison"
 	"github.com/mmcdole/gofeed"
 )
+
+// Share exact public URLs with Discover. Never forward arbitrary subscription
+// URLs, private feed tokens or conditional headers to the directory.
+//
+//go:embed web/src/lib/featured.json
+var featuredJSON []byte
+
+type featuredSource struct {
+	RSS     string `json:"rss"`
+	Legacy  string `json:"legacy"`
+	AppleID string `json:"appleID"`
+}
+
+var featuredSources = func() map[string]featuredSource {
+	var list []featuredSource
+	if err := omnison.Unmarshal(featuredJSON, &list); err != nil {
+		panic(err)
+	}
+	sources := make(map[string]featuredSource)
+	for _, source := range list {
+		sources[source.RSS] = source
+		if source.Legacy != "" {
+			sources[source.Legacy] = source
+		}
+	}
+	return sources
+}()
 
 type Episode struct {
 	Title, URL, Link, Image, Caption, Date, Duration string
@@ -62,7 +92,34 @@ func (s *service) fetchFeed(ctx context.Context, q request) (Feed, error) {
 		}
 		return channel(ctx, raw)
 	}
-	return s.readFeed(ctx, raw, q)
+	source := featuredSources[raw]
+	if source.Legacy == raw {
+		raw = source.RSS
+		q.ETag, q.LastModified = "", ""
+	}
+	primary := ctx
+	if source.AppleID != "" {
+		// Leave time for the directory if the publisher stops responding.
+		var stop context.CancelFunc
+		primary, stop = context.WithTimeout(ctx, 18*time.Second)
+		defer stop()
+	}
+	f, err := s.readFeed(primary, raw, q)
+	if err == nil {
+		return f, nil
+	}
+	if source.AppleID != "" && ctx.Err() == nil {
+		if backup, e := s.appleEpisodes(ctx, "us", source.AppleID, raw, false); e == nil {
+			return backup, nil
+		}
+	}
+	if ctx.Err() != nil {
+		return Feed{}, ctx.Err()
+	}
+	if errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) {
+		return Feed{}, fmt.Errorf("订阅源连接提前断开，请稍后重试或检查网络代理")
+	}
+	return Feed{}, err
 }
 
 func (s *service) readFeed(ctx context.Context, raw string, q request) (Feed, error) {

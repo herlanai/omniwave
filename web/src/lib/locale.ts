@@ -29,6 +29,7 @@ Mozilla · 离线翻译，字幕保留在本机。|Mozilla · 離線翻譯，字
 返回|返回|Back|戻る
 搜索节目，或粘贴 RSS、YouTube、视频直链|搜尋播客或貼上連結|Search podcasts or paste a URL|番組名または URL を入力
 科技精选|科技精選|Tech picks|テック特集
+可直接浏览|可直接瀏覽|Ready to browse|すぐに閲覧できる番組
 播客|播客|Podcast|ポッドキャスト
 视频|影片|Video|動画
 音频|音訊|Audio|音声

@@ -1,3 +1,5 @@
+import sources from "./featured.json";
+
 export const channelFeed = (id: string) =>
   "https://www.youtube.com/feeds/videos.xml?channel_id=" + id;
 export const xyzFeed = (id: string) =>
@@ -82,88 +84,19 @@ export const techShows = [
   ["张小珺Jùn", "珺", channelFeed(channels.zhang), "商业访谈录", true],
   ["Lex Fridman", "Lex", channelFeed(channels.lex), "科技与科学", true],
 ] as const;
-export const featured = [
-  [
-    "The Daily",
-    "The New York Times",
-    "https://feeds.simplecast.com/54nAGcIl",
-    "#d4e4ff",
-    "#162f54",
-    "The\nDaily",
-  ],
-  [
-    "TED Talks Daily",
-    "TED",
-    "https://feeds.acast.com/public/shows/tedtalksdaily",
-    "#a3473f",
-    "#fff7ef",
-    "TED\nTalks\nDaily",
-  ],
-  [
-    "Lex Fridman Podcast",
-    "Lex Fridman",
-    "https://lexfridman.com/feed/podcast/",
-    "#172653",
-    "#fbf9ed",
-    "LEX\nFRIDMAN",
-  ],
-  [
-    "Planet Money",
-    "NPR",
-    "https://feeds.npr.org/510289/podcast.xml",
-    "#ffcb9e",
-    "#312951",
-    "PLANET\nMONEY",
-  ],
-  [
-    "Hard Fork",
-    "The New York Times",
-    "https://feeds.simplecast.com/6HKOhNgS",
-    "#b9cafa",
-    "#312858",
-    "Hard\nFork",
-  ],
-  [
-    "StartUp Podcast",
-    "Gimlet",
-    "https://feeds.megaphone.fm/startup",
-    "#2650a4",
-    "#fff",
-    "StartUp",
-  ],
-  [
-    "Science Friday",
-    "Science Friday",
-    "https://feeds.simplecast.com/rG2SxYqY",
-    "#f9b09a",
-    "#561f33",
-    "SCIENCE\nFRIDAY",
-  ],
-  [
-    "This American Life",
-    "Ira Glass",
-    "https://www.thisamericanlife.org/podcast/rss.xml",
-    "#92baff",
-    "#13255b",
-    "This\nAmerican\nLife",
-  ],
-  [
-    "Radiolab",
-    "WNYC Studios",
-    "https://feeds.wnyc.org/radiolab",
-    "#67466e",
-    "#fff0c8",
-    "Radio\nlab",
-  ],
-  [
-    "Fresh Air",
-    "NPR",
-    "https://feeds.npr.org/381444908/podcast.xml",
-    "#ffcaa0",
-    "#55244a",
-    "FRESH\nAIR",
-  ],
-] as const;
+export const featured = sources
+  .filter((s) => s.listed !== false)
+  .map(({ title, author, rss, bg, fg, art }): Card => [
+    title,
+    author,
+    rss,
+    bg,
+    fg,
+    art,
+  ]);
+export function currentFeedURL(url: string) {
+  return sources.find((source) => source.legacy === url)?.rss ?? url;
+}
 export const menu = [
   ["home", "House", "首页"],
   ["discover", "Compass", "发现"],

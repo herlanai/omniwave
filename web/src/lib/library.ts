@@ -16,7 +16,7 @@ import { isVideo } from "./episode-status";
 import { play } from "./player";
 import { youtubeVideoID } from "./youtube";
 import type { Episode, Feed } from "./types";
-import { podcasts, type Card } from "./catalog";
+import { currentFeedURL, podcasts, type Card } from "./catalog";
 import { pairVideos, videoList, videoSource } from "./video-feeds";
 
 export const feedErrors = new Map<string, string>();
@@ -170,6 +170,7 @@ export function unsubscribe(url: string) {
   publish();
 }
 export async function openFeed(url: string) {
+  url = currentFeedURL(url.trim());
   const existing = db.feeds.find((f) => f.URL === url);
   if (existing) {
     app.importStatus = null;

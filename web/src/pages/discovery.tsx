@@ -2,15 +2,7 @@ import { EpisodeBadges } from "@/components/episode-badges";
 import { useLocation } from "@tanstack/react-router";
 import { Action, Thumb } from "@/components/controls";
 import { Icon } from "@/components/icons";
-import {
-  db,
-  fmt,
-  go,
-  positions,
-  publish,
-  stats,
-  useSession,
-} from "@/lib/state";
+import { db, fmt, positions, publish, stats, useSession } from "@/lib/state";
 import {
   featured,
   highlights,
@@ -73,6 +65,12 @@ export function Discovery() {
   const item = db.recent.find(
     (e) => positions[e.URL] > 0 && !stats.finished[e.URL],
   );
+  const ready = db.feeds
+    .filter((feed) => feed.Episodes.length > 0)
+    .sort((a, b) =>
+      (b.Episodes[0].Date || "").localeCompare(a.Episodes[0].Date || ""),
+    )
+    .slice(0, 4);
   return (
     <>
       <h1>{tr("发现")}</h1>
@@ -131,11 +129,34 @@ export function Discovery() {
           <Icon name="CirclePlay" />
         </Action>
       )}
+      {ready.length > 0 && (
+        <>
+          <h2>{tr("可直接浏览")}</h2>
+          <div className="tech-picks">
+            {ready.map((feed) => (
+              <div className="tech-pick" key={feed.URL}>
+                <Action
+                  action="open"
+                  className="grow"
+                  run={() => openFeed(feed.URL)}
+                >
+                  <Thumb url={feed.Image || feed.Episodes[0].Image} />
+                  <span className="grow clip">
+                    {feed.Title}
+                    <small className="clip">{feed.Episodes[0].Title}</small>
+                  </span>
+                  <Icon name="ChevronRight" />
+                </Action>
+              </div>
+            ))}
+          </div>
+        </>
+      )}
       <h2>{tr("科技精选")}</h2>
       <div className="tech-picks">
         {techShows.map(([name, mark, url, topic, video], i) => {
           const feed = db.feeds.find((f) => f.URL === url);
-          const open = () => (feed ? go("/feed", { feed }) : openFeed(url));
+          const open = () => openFeed(url);
           return (
             <div className="tech-pick" key={url}>
               <Action action="tech" n={i} className="grow" run={open}>

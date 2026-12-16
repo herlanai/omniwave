@@ -10,7 +10,8 @@ import {
 import { RouterProvider } from "@tanstack/react-router";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { router } from "@/router";
-import { app, db, initialize, save, saveDetail } from "@/lib/state";
+import { app, db, history, initialize, save, saveDetail } from "@/lib/state";
+import { Discovery } from "@/pages/discovery";
 import { EpisodeBadges } from "@/components/episode-badges";
 import { client } from "@/lib/api";
 import { Dock, Footer } from "@/components/player";
@@ -22,7 +23,13 @@ import {
   picture,
   syncPicture,
 } from "@/lib/player";
-import { filtered, refresh, subscribe, unsubscribe } from "@/lib/library";
+import {
+  filtered,
+  openFeed,
+  refresh,
+  subscribe,
+  unsubscribe,
+} from "@/lib/library";
 import { parseList, outlineXML } from "@/lib/subscriptions";
 import { techFeed, techShows } from "@/lib/catalog";
 import type { Library } from "@/lib/types";
@@ -130,6 +137,48 @@ test("downloaded audio keeps its own badge and video filter despite a matched on
     expect(filtered([episode], "video")).toHaveLength(1);
   } finally {
     delete db.offline[episode.URL];
+  }
+});
+
+test("Discover and pasted legacy links open the same cached Radiolab episodes offline", async () => {
+  const old = "https://feeds.wnyc.org/radiolab";
+  const current = "https://feeds.simplecast.com/EmVW7VGp";
+  db.feeds = [
+    {
+      Title: "Radiolab",
+      URL: old,
+      ETag: "stale",
+      LastModified: "stale",
+      checkedAt: Date.now(),
+      Episodes: [{ Title: "Cached episode", URL: "https://example.org/1.mp3" }],
+    },
+    techFeed(techShows[0]),
+  ];
+  await save();
+  await initialize();
+  expect(db.feeds[0].URL).toBe(current);
+  expect(db.feeds[0].ETag).toBeUndefined();
+  expect(db.feeds[0].LastModified).toBeUndefined();
+  expect(db.feeds[0].checkedAt).toBeUndefined();
+  vi.stubGlobal("fetch", vi.fn().mockRejectedValue(Error("offline")));
+  const previous = app.importStatus;
+  try {
+    render(<Discovery />);
+    expect(screen.getByText("可直接浏览")).toBeTruthy();
+    fireEvent.click(screen.getByText("Cached episode"));
+    expect(history.location.state.feed?.URL).toBe(current);
+    history.push("/discover");
+    fireEvent.click(document.querySelector(".grid [data-n='1']")!);
+    expect(history.location.state.feed?.Episodes[0].Title).toBe(
+      "Cached episode",
+    );
+    history.push("/discover");
+    await act(() => openFeed(old));
+    expect(history.location.state.feed?.URL).toBe(current);
+    expect(fetch).not.toHaveBeenCalled();
+  } finally {
+    app.importStatus = previous;
+    history.push("/");
   }
 });
 

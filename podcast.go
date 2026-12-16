@@ -208,7 +208,11 @@ func (s *service) appleFeed(ctx context.Context, u *url.URL) (Feed, error) {
 	if len(country) != 2 {
 		country = "us"
 	}
-	body, err := s.read(ctx, "https://itunes.apple.com/lookup?country="+url.QueryEscape(country)+"&entity=podcastEpisode&limit=50&id="+m[1])
+	return s.appleEpisodes(ctx, country, m[1], u.String(), true)
+}
+
+func (s *service) appleEpisodes(ctx context.Context, country, id, raw string, tryRSS bool) (Feed, error) {
+	body, err := s.read(ctx, "https://itunes.apple.com/lookup?country="+url.QueryEscape(country)+"&entity=podcastEpisode&limit=50&id="+id)
 	if err != nil {
 		return Feed{}, err
 	}
@@ -223,7 +227,7 @@ func (s *service) appleFeed(ctx context.Context, u *url.URL) (Feed, error) {
 	}
 	show := a.Results[0]
 	src, err := url.Parse(show.FeedURL)
-	if err == nil && src.Hostname() == "feed.xyzfm.space" {
+	if tryRSS && err == nil && src.Hostname() == "feed.xyzfm.space" {
 		for _, ep := range a.Results[1:] {
 			if id := xyzMedia.FindStringSubmatch(ep.EpisodeURL); id != nil {
 				if f, e := s.readFeed(ctx, xyzBase+"/podcast/"+id[1], request{}); e == nil {
@@ -232,12 +236,12 @@ func (s *service) appleFeed(ctx context.Context, u *url.URL) (Feed, error) {
 				break
 			}
 		}
-	} else if err == nil && src.Host != "" && (src.Scheme == "https" || src.Scheme == "http") {
+	} else if tryRSS && err == nil && src.Host != "" && (src.Scheme == "https" || src.Scheme == "http") {
 		if f, e := s.readFeed(ctx, show.FeedURL, request{}); e == nil {
 			return f, nil
 		}
 	}
-	f := Feed{Title: show.CollectionName, URL: u.String(), Image: show.ArtworkURL600}
+	f := Feed{Title: show.CollectionName, URL: raw, Image: show.ArtworkURL600}
 	for _, ep := range a.Results[1:] {
 		if !strings.HasPrefix(ep.EpisodeURL, "https://") {
 			continue

@@ -1,0 +1,104 @@
+[
+  {
+    "title": "The Daily",
+    "author": "The New York Times",
+    "rss": "https://feeds.simplecast.com/Sl5CSM3S",
+    "appleID": "1200361736",
+    "bg": "#d4e4ff",
+    "fg": "#162f54",
+    "art": "The\nDaily"
+  },
+  {
+    "title": "Radiolab",
+    "author": "WNYC Studios",
+    "rss": "https://feeds.simplecast.com/EmVW7VGp",
+    "legacy": "https://feeds.wnyc.org/radiolab",
+    "appleID": "152249110",
+    "bg": "#67466e",
+    "fg": "#fff0c8",
+    "art": "Radio\nlab"
+  },
+  {
+    "title": "Lex Fridman Podcast",
+    "author": "Lex Fridman",
+    "rss": "https://lexfridman.com/feed/podcast/",
+    "appleID": "1434243584",
+    "bg": "#172653",
+    "fg": "#fbf9ed",
+    "art": "LEX\nFRIDMAN"
+  },
+  {
+    "title": "Planet Money",
+    "author": "NPR",
+    "rss": "https://feeds.npr.org/510289/podcast.xml",
+    "appleID": "290783428",
+    "bg": "#ffcb9e",
+    "fg": "#312951",
+    "art": "PLANET\nMONEY"
+  },
+  {
+    "title": "Hard Fork",
+    "author": "The New York Times",
+    "rss": "https://feeds.simplecast.com/6HKOhNgS",
+    "appleID": "1528594034",
+    "bg": "#b9cafa",
+    "fg": "#312858",
+    "art": "Hard\nFork"
+  },
+  {
+    "title": "StartUp Podcast",
+    "author": "Gimlet",
+    "rss": "https://feeds.megaphone.fm/startup",
+    "bg": "#2650a4",
+    "fg": "#fff",
+    "art": "StartUp"
+  },
+  {
+    "title": "Science Friday",
+    "author": "Science Friday",
+    "rss": "https://feeds.simplecast.com/h18ZIZD_",
+    "legacy": "https://feeds.simplecast.com/rG2SxYqY",
+    "appleID": "73329284",
+    "bg": "#f9b09a",
+    "fg": "#561f33",
+    "art": "SCIENCE\nFRIDAY"
+  },
+  {
+    "title": "This American Life",
+    "author": "Ira Glass",
+    "rss": "https://www.thisamericanlife.org/podcast/rss.xml",
+    "appleID": "201671138",
+    "bg": "#92baff",
+    "fg": "#13255b",
+    "art": "This\nAmerican\nLife"
+  },
+  {
+    "title": "Hidden Brain",
+    "author": "Shankar Vedantam",
+    "rss": "https://feeds.simplecast.com/kwWc0lhf",
+    "appleID": "1028908750",
+    "bg": "#a3473f",
+    "fg": "#fff7ef",
+    "art": "Hidden\nBrain"
+  },
+  {
+    "title": "Fresh Air",
+    "author": "NPR",
+    "rss": "https://feeds.npr.org/381444908/podcast.xml",
+    "appleID": "214089682",
+    "bg": "#ffcaa0",
+    "fg": "#55244a",
+    "art": "FRESH\nAIR"
+  },
+  {
+    "title": "TED Talks Daily",
+    "author": "TED",
+    "rss": "https://feeds.acast.com/public/shows/67587e77c705e441797aff96",
+    "legacy": "https://feeds.acast.com/public/shows/tedtalksdaily",
+    "appleID": "160904630",
+    "bg": "#a3473f",
+    "fg": "#fff7ef",
+    "art": "TED\nTalks\nDaily",
+    "listed": false
+  }
+]

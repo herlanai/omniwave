@@ -126,3 +126,89 @@ func TestRSSPreviewAndConditionalRefresh(t *testing.T) {
 		t.Fatal(next, err)
 	}
 }
+
+func TestFeaturedRSSMigration(t *testing.T) {
+	for old, current := range map[string]string{
+		"https://feeds.wnyc.org/radiolab":                    "https://feeds.simplecast.com/EmVW7VGp",
+		"https://feeds.simplecast.com/rG2SxYqY":              "https://feeds.simplecast.com/h18ZIZD_",
+		"https://feeds.acast.com/public/shows/tedtalksdaily": "https://feeds.acast.com/public/shows/67587e77c705e441797aff96",
+	} {
+		t.Run(old, func(t *testing.T) {
+			s := testService(t)
+			s.client.Transport = podcastTransport(func(r *http.Request) (*http.Response, error) {
+				if r.URL.String() != current || r.Header.Get("If-None-Match") != "" || r.Header.Get("If-Modified-Since") != "" {
+					t.Fatal(r.URL, r.Header)
+				}
+				return pageResponse(r, `<rss version="2.0"><channel><title>Updated</title><item><title>Episode</title><enclosure url="https://example.org/a.mp3" type="audio/mpeg"/></item></channel></rss>`), nil
+			})
+			f, err := s.fetchFeed(t.Context(), request{URL: old, ETag: "old", LastModified: "old"})
+			if err != nil || f.URL != current || len(f.Episodes) != 1 {
+				t.Fatal(f, err)
+			}
+		})
+	}
+}
+
+func TestFeaturedRSSFallback(t *testing.T) {
+	const current = "https://feeds.simplecast.com/EmVW7VGp"
+	s := testService(t)
+	calls := 0
+	s.client.Transport = podcastTransport(func(r *http.Request) (*http.Response, error) {
+		calls++
+		if calls == 1 && r.URL.String() == current {
+			return nil, io.EOF
+		}
+		if calls != 2 || r.URL.Host != "itunes.apple.com" || r.URL.Query().Get("id") != "152249110" || r.Header.Get("If-None-Match") != "" {
+			t.Fatal(r.URL, r.Header)
+		}
+		return pageResponse(r, `{"results":[{"collectionName":"Radiolab","feedUrl":"`+current+`"},{"trackName":"Public","episodeUrl":"https://example.org/public.mp3","releaseDate":"2026-12-14T00:00:00Z"},{"trackName":"Unavailable"}]}`), nil
+	})
+	f, err := s.fetchFeed(t.Context(), request{URL: current, ETag: "rss"})
+	if err != nil || f.URL != current || f.Title != "Radiolab" || len(f.Episodes) != 1 || f.Episodes[0].Title != "Public" || f.ETag != "" {
+		t.Fatal(f, err)
+	}
+}
+
+func TestFeedFallbackScope(t *testing.T) {
+	const current = "https://feeds.simplecast.com/EmVW7VGp"
+	for _, mode := range []string{"private", "cancel", "unchanged"} {
+		t.Run(mode, func(t *testing.T) {
+			s := testService(t)
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			url := current
+			if mode == "private" {
+				url += "?token=secret"
+			}
+			s.client.Transport = podcastTransport(func(r *http.Request) (*http.Response, error) {
+				if r.URL.String() != url {
+					t.Fatal(r.URL)
+				}
+				if mode == "cancel" {
+					cancel()
+				}
+				if mode == "unchanged" {
+					res := pageResponse(r, "")
+					res.StatusCode = 304
+					return res, nil
+				}
+				return nil, io.EOF
+			})
+			f, err := s.fetchFeed(ctx, request{URL: url, ETag: "cached"})
+			switch mode {
+			case "private":
+				if err == nil || !strings.Contains(err.Error(), "提前断开") || strings.Contains(err.Error(), "secret") {
+					t.Fatal(err)
+				}
+			case "cancel":
+				if err != context.Canceled {
+					t.Fatal(err)
+				}
+			case "unchanged":
+				if err != nil || !f.Unchanged {
+					t.Fatal(f, err)
+				}
+			}
+		})
+	}
+}

@@ -2,7 +2,7 @@ import { useSyncExternalStore, type ReactNode } from "react";
 import { createMemoryHistory } from "@tanstack/react-router";
 import { rememberCaptions } from "./episode-status";
 import { api, load } from "./api";
-import { techFeed, techShows, type Card } from "./catalog";
+import { currentFeedURL, techFeed, techShows, type Card } from "./catalog";
 import type {
   Detail,
   Episode,
@@ -156,6 +156,15 @@ export async function initialize() {
     load<Stats>("stats"),
   ]);
   Object.assign(db, library);
+  for (const feed of db.feeds) {
+    const url = currentFeedURL(feed.URL);
+    if (url === feed.URL) continue;
+    // If both addresses were subscribed, let updateFeed merge their archives.
+    if (!db.feeds.some((other) => other.URL === url)) feed.URL = url;
+    delete feed.ETag;
+    delete feed.LastModified;
+    delete feed.checkedAt;
+  }
   Object.assign(positions, progress);
   Object.assign(stats, listening);
   if (!library) await save();
