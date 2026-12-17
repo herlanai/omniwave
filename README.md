@@ -65,7 +65,7 @@ Go 后端的 HTTP 接口、订阅解析、AI 与字幕任务统一通过 [Omniso
 
 桌面入口使用 OmniFuse v0.0.4 的 `Build` 注册日志实例和构造函数，通过 `omnifuse.Into(&app)` 取得 `*omnigo.Application`。装配成功后由 OmniGo 的 `RunMain` 在主线程启动窗口。
 
-macOS 开发和打包都使用 `scripts/go-macos.sh`。OmniGo v0.1.16 默认禁止外部子页面导航。脚本在临时副本中应用 `scripts/omnigo-youtube.patch`，仅允许子页面加载 HTTPS 的 `www.youtube.com/embed/<视频 ID>`，主窗口仍限本地来源。原始模块缓存保持不变。直接执行 `go run .` 或 `go build .` 不包含此适配。
+macOS 开发和打包都使用 `scripts/go-macos.sh`。OmniGo v0.1.17 默认禁止外部子页面导航。脚本在临时副本中应用 `scripts/omnigo-youtube.patch`，仅允许子页面加载 HTTPS 的 `www.youtube.com/embed/<视频 ID>`，主窗口仍限本地来源。原始模块缓存保持不变。直接执行 `go run .` 或 `go build .` 不包含此适配。
 
 在线播放时，页面按来源策略向 YouTube 提供本机服务的来源，不含页面路径和查询参数。播放器使用 OmniWave 的应用标识。播放进度根据播放器发出的消息保存在本机。
 

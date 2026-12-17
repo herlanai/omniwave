@@ -4,7 +4,7 @@ go 1.26.6
 
 require (
 	github.com/herlanai/omnifuse v0.0.4
-	github.com/herlanai/omnigo v0.1.16
+	github.com/herlanai/omnigo v0.1.17
 	github.com/herlanai/omnilog v0.0.1
 	github.com/herlanai/omnison v0.1.4
 	github.com/mmcdole/gofeed v1.3.0

@@ -20,8 +20,8 @@ github.com/google/shlex v0.0.0-20191202100458-e7afc7fbc510 h1:El6M4kTTCOh6aBiKaU
 github.com/google/shlex v0.0.0-20191202100458-e7afc7fbc510/go.mod h1:pupxD2MaaD3pAXIBCelhxNneeOaAeabZDe5s4K6zSpQ=
 github.com/herlanai/omnifuse v0.0.4 h1:X/HmjuaxTmbMB0ICjUNJXfg+TtJPvZ1CB8CJpwZ/RDI=
 github.com/herlanai/omnifuse v0.0.4/go.mod h1:Synsh73RRxLaPi809fBhlcbhT7KM+MZsyFmK3x3Nxtc=
-github.com/herlanai/omnigo v0.1.16 h1:IMCQALQ1aG/Kt/VURl4HPu2t/wChFuR89+Gehb55fG0=
-github.com/herlanai/omnigo v0.1.16/go.mod h1:T2SAtMlU4G67B4XCuJHj8P7d5t8s9j7TszT4i+hwnuY=
+github.com/herlanai/omnigo v0.1.17 h1:U96gtk9eXOJWVLMTUDUj0pAoNiPWSQXA5Uh4krJ1C3E=
+github.com/herlanai/omnigo v0.1.17/go.mod h1:RGkZz3cwCN+/7yHmCd3cKfDfO+4BkIf8e/DWSsLZVTY=
 github.com/herlanai/omnilog v0.0.1 h1:P0+w/NDaB7c45yBXUzFGzS1GL61VYBqpnCX5WT5PmFQ=
 github.com/herlanai/omnilog v0.0.1/go.mod h1:qgfelG1LSUf5sfOHr27weFqCTbn+/4tfMvNK1Buvdmo=
 github.com/herlanai/omnison v0.1.4 h1:g3kLTQNkvtY5WaT3EqKIYDOZMvj9tuezAiufYWctgXc=
