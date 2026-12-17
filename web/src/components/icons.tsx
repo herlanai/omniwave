@@ -1,4 +1,11 @@
 import {
+  Ellipsis,
+  ChevronDown,
+  ChevronUp,
+  LocateFixed,
+  FileUp,
+  FileText,
+  SlidersHorizontal,
   AudioLines,
   House,
   Compass,
@@ -42,6 +49,13 @@ import {
   ListMusic,
 } from "lucide-react";
 const icons = {
+  Ellipsis,
+  ChevronDown,
+  ChevronUp,
+  LocateFixed,
+  FileUp,
+  FileText,
+  SlidersHorizontal,
   AudioLines,
   House,
   Compass,

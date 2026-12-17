@@ -1,3 +1,5 @@
+import { DropdownMenu } from "radix-ui";
+import { tr } from "@/lib/locale";
 import { memo, useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import type { Cue, Detail, Episode } from "@/lib/types";
@@ -28,7 +30,7 @@ function importButton(label: string) {
   return (
     <Action
       action="import"
-      icon="Plus"
+      icon="FileUp"
       label={label}
       run={() => document.getElementById("file")?.click()}
     />
@@ -233,6 +235,9 @@ const CueRow = memo(function CueRow({
   );
 });
 export function Subtitles({ d, e }: { d: Detail; e: Episode }) {
+  const [folded, setFolded] = useState(false);
+  const [searching, setSearching] = useState(false);
+  const preview = previewLines.has(d.lines);
   const [query, setQuery] = useState("");
 
   const task = app.task?.key === e.URL ? app.task : null;
@@ -252,13 +257,16 @@ export function Subtitles({ d, e }: { d: Detail; e: Episode }) {
       !(youtubeSession?.playing ?? app.playing)
     )
       return;
-    if (
-      el.getBoundingClientRect().bottom >
-        view.getBoundingClientRect().bottom - 40 ||
-      el.getBoundingClientRect().top < view.getBoundingClientRect().top
-    )
-      el.scrollIntoView({ block: "center", behavior: "smooth" });
-  }, [live, follow]);
+    const bounds = view.getBoundingClientRect();
+    const bottom =
+      document.getElementById("cueBar")?.getBoundingClientRect().top ??
+      bounds.bottom;
+    const row = el.getBoundingClientRect();
+    if (row.bottom > bottom || row.top < bounds.top) {
+      const offset = Math.max(0, (bottom - bounds.top - row.height) / 2);
+      view.scrollBy({ top: row.top - bounds.top - offset, behavior: "smooth" });
+    }
+  }, [live, follow, folded, searching, mode, term, app.showEngine]);
   async function read(file: File) {
     const lines = parseCaptions(await file.text());
     if (!lines.length) throw Error("未识别出时间轴");
@@ -294,15 +302,6 @@ export function Subtitles({ d, e }: { d: Detail; e: Episode }) {
           ev.target.value = "";
         }}
       />
-      {task && !!d.lines.length && (
-        <div className="row wrap play-state">
-          <span className="spinner" />
-          <span className="grow" role="status" id="asr-stage">
-            {task.status}
-          </span>
-          {cancel}
-        </div>
-      )}
       {!task && youtubeSession && !app.source && !d.lines.length ? (
         importButton("导入字幕")
       ) : !d.lines.length || (app.showEngine && !task) ? (
@@ -319,94 +318,6 @@ export function Subtitles({ d, e }: { d: Detail; e: Episode }) {
         </>
       ) : (
         <>
-          <div className="row wrap">
-            {["双语", "原文", "中文"].map((x) => (
-              <Action
-                key={x}
-                action="mode"
-                label={x}
-                n={x}
-                variant={mode === x ? "active" : "default"}
-                run={() => {
-                  app.mode = x;
-                  publish();
-                }}
-              />
-            ))}
-            <span className="grow" />
-            <Action
-              action="follow"
-              label={follow ? "跟随中" : "跟随播放"}
-              run={() => {
-                app.follow = !follow;
-                publish();
-              }}
-            />
-            {!task && (
-              <>
-                {previewLines.has(d.lines) ? (
-                  <small>实时字幕 · 仅本次播放</small>
-                ) : (
-                  <>
-                    {!db.dub && (
-                      <Action
-                        action="translate"
-                        icon="Languages"
-                        variant={app.rolling ? "active" : "default"}
-                        label={app.rolling ? "停止随播翻译" : "边播边译"}
-                        title={
-                          app.rolling
-                            ? "停止随播翻译"
-                            : "从播放位置开始，提前翻译 10 条"
-                        }
-                        run={() => {
-                          app.rolling = !app.rolling;
-                          publish();
-                        }}
-                      />
-                    )}
-                    <Action
-                      action="translateAll"
-                      label="翻译整集"
-                      run={() => runSubtitleTask(false)}
-                    />
-                  </>
-                )}
-                <Action
-                  action="enginePanel"
-                  icon="Mic"
-                  label="重新转写"
-                  run={engine}
-                />
-                {importButton("导入")}
-              </>
-            )}
-          </div>
-          <div className="row wrap cue-tools">
-            <Input
-              className="grow"
-              type="search"
-              id="cueQuery"
-              placeholder="搜索原文或译文"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-            />
-            <small id="matches">
-              {term && d.lines.filter(matches).length + " 条"}
-            </small>
-            <Action
-              action="style"
-              icon="Captions"
-              label="显示与校时"
-              run={() => modal("字幕显示与校时", <StylePanel />)}
-            />
-            <Action
-              action="export"
-              icon="Download"
-              label="导出字幕"
-              run={() => modal("导出字幕", <ExportPanel />)}
-            />
-          </div>
           <div id="cueList">
             {d.lines.map((line, i) => (
               <CueRow
@@ -421,6 +332,190 @@ export function Subtitles({ d, e }: { d: Detail; e: Episode }) {
                 hidden={!matches(line)}
               />
             ))}
+          </div>
+          <div
+            id="cueBar"
+            data-folded={folded}
+            role="group"
+            aria-label={tr("字幕工具栏")}
+          >
+            {task && (
+              <div className="row wrap play-state">
+                <span className="spinner" />
+                <span className="grow" role="status" id="asr-stage">
+                  {task.status}
+                </span>
+                {cancel}
+              </div>
+            )}
+
+            {preview && <small>实时字幕 · 仅本次播放</small>}
+            {searching && !folded && (
+              <div className="row cue-search">
+                <Icon name="Search" />
+                <Input
+                  autoFocus
+                  className="grow"
+                  type="search"
+                  id="cueQuery"
+                  placeholder={tr("搜索原文或译文")}
+                  aria-label={tr("搜索原文或译文")}
+                  value={query}
+                  onChange={(ev) => setQuery(ev.target.value)}
+                  onKeyDown={(ev) => {
+                    if (ev.key === "Escape") {
+                      ev.preventDefault();
+                      setSearching(false);
+                      setQuery("");
+                    }
+                  }}
+                />
+                <small id="matches" role="status">
+                  {term && d.lines.filter(matches).length + " 条"}
+                </small>
+              </div>
+            )}
+            <div className="row cue-controls">
+              {!folded && (
+                <>
+                  <label className="cue-mode">
+                    <Icon name="Captions" />
+                    <select
+                      aria-label={tr("字幕模式")}
+                      value={mode}
+                      onChange={(ev) => {
+                        app.mode = ev.target.value;
+                        publish();
+                      }}
+                    >
+                      {["双语", "原文", "中文"].map((x) => (
+                        <option key={x} value={x}>
+                          {tr(x)}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <Action
+                    action="follow"
+                    icon="LocateFixed"
+                    title={follow ? "跟随中" : "跟随播放"}
+                    aria-pressed={follow}
+                    variant={follow ? "active" : "default"}
+                    run={() => {
+                      app.follow = !follow;
+                      publish();
+                    }}
+                  >
+                    <span>{tr(follow ? "跟随中" : "跟随播放")}</span>
+                  </Action>
+                  {!task && !preview && !db.dub && (
+                    <Action
+                      action="translate"
+                      icon="Languages"
+                      title={
+                        app.rolling
+                          ? "停止随播翻译"
+                          : "从播放位置开始，提前翻译 10 条"
+                      }
+                      aria-label={tr(app.rolling ? "停止随播翻译" : "边播边译")}
+                      aria-pressed={app.rolling}
+                      variant={app.rolling ? "active" : "default"}
+                      run={() => {
+                        app.rolling = !app.rolling;
+                        publish();
+                      }}
+                    >
+                      <span>
+                        {tr(app.rolling ? "停止随播翻译" : "边播边译")}
+                      </span>
+                    </Action>
+                  )}
+                  <div className="grow" />
+                  <Action
+                    action="cueSearch"
+                    icon={searching ? "X" : "Search"}
+                    title={searching ? "关闭搜索" : "搜索原文或译文"}
+                    aria-expanded={searching}
+                    run={() => {
+                      setSearching(!searching);
+                      setQuery("");
+                    }}
+                  />
+                  <DropdownMenu.Root modal={false}>
+                    <DropdownMenu.Trigger
+                      title={tr("更多字幕操作")}
+                      aria-label={tr("更多字幕操作")}
+                    >
+                      <Icon name="Ellipsis" />
+                    </DropdownMenu.Trigger>
+                    <DropdownMenu.Portal>
+                      <DropdownMenu.Content
+                        className="cue-menu"
+                        side="top"
+                        align="end"
+                        sideOffset={10}
+                        collisionPadding={8}
+                      >
+                        {!task && (
+                          <>
+                            {!preview && (
+                              <DropdownMenu.Item
+                                onSelect={() =>
+                                  void runSubtitleTask(false).catch(report)
+                                }
+                              >
+                                <Icon name="FileText" />
+                                {tr("翻译整集")}
+                              </DropdownMenu.Item>
+                            )}
+                            <DropdownMenu.Item onSelect={engine}>
+                              <Icon name="Mic" />
+                              {tr("重新转写")}
+                            </DropdownMenu.Item>
+                            <DropdownMenu.Item
+                              onSelect={() =>
+                                document.getElementById("file")?.click()
+                              }
+                            >
+                              <Icon name="FileUp" />
+                              {tr("导入字幕")}
+                            </DropdownMenu.Item>
+                            <DropdownMenu.Separator className="line" />
+                          </>
+                        )}
+                        <DropdownMenu.Item
+                          onSelect={() =>
+                            modal("字幕显示与校时", <StylePanel />)
+                          }
+                        >
+                          <Icon name="SlidersHorizontal" />
+                          {tr("显示与校时")}
+                        </DropdownMenu.Item>
+                        <DropdownMenu.Item
+                          onSelect={() => modal("导出字幕", <ExportPanel />)}
+                        >
+                          <Icon name="Download" />
+                          {tr("导出字幕")}
+                        </DropdownMenu.Item>
+                      </DropdownMenu.Content>
+                    </DropdownMenu.Portal>
+                  </DropdownMenu.Root>
+                </>
+              )}
+              <Action
+                action="foldCues"
+                aria-label={tr(folded ? "展开字幕工具栏" : "收起字幕工具栏")}
+                icon={folded ? "ChevronUp" : "ChevronDown"}
+                title={folded ? "展开字幕工具栏" : "收起字幕工具栏"}
+                aria-expanded={!folded}
+                run={() => setFolded(!folded)}
+              >
+                {folded &&
+                  (term
+                    ? tr("字幕工具栏") + " · " + d.lines.filter(matches).length
+                    : tr("字幕工具栏"))}
+              </Action>
+            </div>
           </div>
         </>
       )}

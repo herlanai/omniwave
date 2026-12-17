@@ -98,6 +98,15 @@ AI 开发者访谈|AI 開發者訪談|AI interviews|AI 開発者対談
 AI 导读|AI 導讀|AI overview|AI 要約
 精读|精讀|Deep read|解説
 问答|問答|Ask AI|質問
+字幕工具栏|字幕工具列|Subtitle toolbar|字幕ツールバー
+收起字幕工具栏|收合字幕工具列|Collapse subtitle toolbar|字幕ツールバーを折りたたむ
+展开字幕工具栏|展開字幕工具列|Expand subtitle toolbar|字幕ツールバーを展開
+字幕模式|字幕模式|Subtitle mode|字幕モード
+搜索原文或译文|搜尋原文或譯文|Search original or translation|原文または訳文を検索
+关闭搜索|關閉搜尋|Close search|検索を閉じる
+更多字幕操作|更多字幕操作|More subtitle actions|その他の字幕操作
+重新转写|重新轉錄|Transcribe again|再文字起こし
+导入字幕|匯入字幕|Import captions|字幕を読み込む
 双语|雙語|Bilingual|対訳
 原文|原文|Original|原文
 中文|中文|Chinese|中国語
