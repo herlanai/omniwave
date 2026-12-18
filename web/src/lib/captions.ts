@@ -1,4 +1,65 @@
 import type { Cue } from "./types";
+
+// A failed decoder can return a plausible prefix followed by replacement
+// characters or a long run of the same token. Never speak or cache it.
+export function brokenTranslation(value: string) {
+  return /[\uFFFD\u0000]|(\p{Script=Han})\1{11,}/u.test(value);
+}
+
+export function needsEnglishTranslation(text: string) {
+  return /[a-z]/i.test(text) && !/\p{Script=Han}/u.test(text);
+}
+
+// Older imports flattened English and Chinese VTT rows into one sentence.
+// Keep a leading name or number with the Chinese when it follows punctuation.
+function bilingualPair(text: string) {
+  const start = text.search(/[\p{Script=Han}，。！？、「『《“（]/u);
+  if (start < 1 || /[\p{Script=Hiragana}\p{Script=Katakana}]/u.test(text))
+    return;
+  const prefix = text.slice(0, start);
+  const named = prefix.match(/[.!?,:;]\s+(?:[A-Z0-9][\w-]*\s*){1,2}$/);
+  const cut = named ? named.index! + 1 : prefix.lastIndexOf(" ");
+  if (cut < 1) return;
+  const original = text.slice(0, cut).trim();
+  const chinese = text.slice(cut).trim();
+  if (
+    !/[a-z]/i.test(original) ||
+    !/[\p{Script=Han}、]/u.test(chinese) ||
+    brokenTranslation(chinese)
+  )
+    return;
+  return { original, chinese };
+}
+
+export function normalizeCaptions(lines: Cue[]) {
+  const pairs = lines.map((line) => bilingualPair(line.text));
+  // Mid-sentence boundaries are ambiguous in ordinary code-switched speech.
+  const bilingual =
+    lines.length >= 3 &&
+    pairs.filter(
+      (pair) => pair && /[a-z]{2,}\s+[a-z]|[.!?,;:]$/i.test(pair.original),
+    ).length >=
+      lines.length * 0.6;
+  // Other cues in a damaged bilingual track may contain truncated double
+  // translations without a replacement character. Prefer the embedded track.
+  const damagedTrack =
+    bilingual && lines.some((line) => line.zh && brokenTranslation(line.zh));
+  let changed = false;
+  for (const [i, line] of lines.entries()) {
+    if (line.zh && brokenTranslation(line.zh)) {
+      delete line.zh;
+      changed = true;
+    }
+    const pair = pairs[i];
+    if (!pair || (line.zh && !damagedTrack)) continue;
+    if (!bilingual && !/[.!?,:;]$/.test(pair.original)) continue;
+    line.text = pair.original;
+    line.zh = pair.chinese;
+    changed = true;
+  }
+  return changed;
+}
+
 export function seconds(t: unknown) {
   return String(t)
     .replace(",", ".")
@@ -48,10 +109,23 @@ export function parseCaptions(text: string) {
       if (parts.length > 1 && parts[0] === prev) parts.shift();
       if (parts.length) {
         prev = parts.at(-1)!;
-        add(m[1], m[2], parts.join(" "));
+        const split = parts.findIndex((part) => /\p{Script=Han}/u.test(part));
+        if (
+          split > 0 &&
+          /[a-z]/i.test(parts[0]) &&
+          !/[\p{Script=Hiragana}\p{Script=Katakana}]/u.test(parts[split])
+        ) {
+          add(
+            m[1],
+            m[2],
+            parts.slice(0, split).join(" "),
+            parts.slice(split).join(" "),
+          );
+        } else add(m[1], m[2], parts.join(" "));
       }
     }
   }
+  normalizeCaptions(lines);
   return lines.sort((a, b) => a.t - b.t);
 }
 export function cueEnd(lines: Cue[], i: number) {

@@ -1,5 +1,10 @@
 import { api, client, modelOptions } from "./api";
-import { parseCaptions, playbackBufferSize } from "./captions";
+import {
+  brokenTranslation,
+  needsEnglishTranslation,
+  parseCaptions,
+  playbackBufferSize,
+} from "./captions";
 import { duration, highlight } from "./player";
 import { app, db, previewLines, publish } from "./state";
 import { localTranslate } from "./local-translation";
@@ -23,6 +28,7 @@ export function liveCaptions(
     final = false;
   let request: AbortController | undefined;
   let translating: AbortController | undefined;
+  const skipped = new WeakSet<Cue>();
   let installing = "",
     token = "",
     closed = false;
@@ -172,13 +178,13 @@ export function liveCaptions(
     // Start the first sentence immediately. Subsequent local batches can
     // overlap speech generation while staying inside the ten-cue window.
     const limit = mlx || !upcoming[0]?.zh ? 1 : playbackBufferSize;
-    const batch = upcoming.filter((c) => !c.zh).slice(0, limit);
+    const batch = upcoming
+      .filter((c) => !c.zh && !skipped.has(c))
+      .slice(0, limit);
     if (!batch.length) return;
     const controller = (translating = new AbortController());
     const { signal } = controller;
-    const english = batch.filter(
-      (c) => /[a-z]/i.test(c.text) && !/^[^a-z]*\p{Script=Han}/iu.test(c.text),
-    );
+    const english = batch.filter((c) => needsEnglishTranslation(c.text));
     const texts = english.map((c) => c.text);
     const work = !texts.length
       ? Promise.resolve([])
@@ -191,11 +197,13 @@ export function liveCaptions(
       .then((values) => {
         if (!valid() || signal.aborted || !detail.lines.includes(batch[0]))
           return;
-        if (values.length !== texts.length || values.some((v) => !v.trim()))
+        if (values.length !== texts.length)
           throw Error("本地翻译未返回完整译文");
         for (const line of batch) {
           const i = english.indexOf(line);
-          line.zh ||= i < 0 ? line.text : values[i].trim();
+          const value = i < 0 ? line.text : values[i].trim();
+          if (!value || brokenTranslation(value)) skipped.add(line);
+          else line.zh ||= value;
         }
         if (detail.lines !== preview) saver.schedule();
         publish();

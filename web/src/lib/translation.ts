@@ -1,5 +1,9 @@
 import { api } from "./api";
-import { activeCue } from "./captions";
+import {
+  activeCue,
+  brokenTranslation,
+  needsEnglishTranslation,
+} from "./captions";
 import { db, saveDetail } from "./state";
 import { localTranslate } from "./local-translation";
 import type { Detail, SubtitleTask } from "./types";
@@ -30,10 +34,7 @@ export function translationQueue(
       const line = task.lines[i];
       if (line.zh) continue;
       const text = line.text.replace(/\s+/g, " ").trim();
-      if (
-        local &&
-        (!/[a-z]/i.test(text) || /^[^a-z]*\p{Script=Han}/iu.test(text))
-      ) {
+      if (local && !needsEnglishTranslation(text)) {
         line.zh = text;
         updated.push(i);
         continue;
@@ -75,7 +76,7 @@ export function translationQueue(
         signal,
       );
       if (signal.aborted) return;
-      if (results.length !== batch.length || results.some((text) => !text))
+      if (results.length !== batch.length)
         throw Error("本地翻译未返回完整译文");
       apply(batch, results);
       return;
@@ -113,6 +114,7 @@ export function translationQueue(
   function apply(batch: Entry[], translations: string[]) {
     const updated: number[] = [];
     batch.forEach((entry, i) => {
+      if (!translations[i] || brokenTranslation(translations[i])) return;
       entry.zh = translations[i];
       for (const n of entry.indices) {
         task.lines[n].zh = entry.zh;

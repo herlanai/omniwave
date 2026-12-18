@@ -2,12 +2,13 @@ import { playbackBufferSize, playbackWindow } from "./captions";
 import { playhead, subscribeClock } from "./player";
 import { app, db, publish, report } from "./state";
 import { translationQueue, translationSaver } from "./translation";
-import type { Detail } from "./types";
+import type { Cue, Detail } from "./types";
 
 // Subtitle-only mode uses the selected translator. Keep the full transcript
 // command independent so export and long-running ASR jobs can still finish.
 export function startRollingTranslation(detail: Detail) {
   const lines = detail.lines;
+  const skipped = new WeakSet<Cue>();
   const saver = translationSaver(app.current!.URL, detail);
   let closed = false;
   let lastTime: number | undefined;
@@ -33,10 +34,11 @@ export function startRollingTranslation(detail: Detail) {
     lastTime = time;
     if (active) return;
     const { next } = playbackWindow(lines, time);
-    if (!next.some((c) => !c.zh)) return;
+    const pending = next.filter((c) => !c.zh && !skipped.has(c));
+    if (!pending.length) return;
     const controller = (active = new AbortController());
     const task = {
-      lines: next,
+      lines: pending,
       controller,
       translationError: undefined as Error | undefined,
     };
@@ -58,6 +60,8 @@ export function startRollingTranslation(detail: Detail) {
         report(task.translationError);
         return;
       }
+      // A malformed translation must not cause a retry loop at this playhead.
+      for (const cue of pending) if (!cue.zh) skipped.add(cue);
       // Playback may have crossed a cue while the previous batch was running.
       advance();
     });

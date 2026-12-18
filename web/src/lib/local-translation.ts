@@ -1,3 +1,5 @@
+import { brokenTranslation } from "./captions";
+
 // Only the requested captions enter the worker. No remote model registry.
 const pair = { from: "en", to: "zh" };
 const root = "/local-mt/";
@@ -93,6 +95,30 @@ async function translateBatch(texts: string[], signal: AbortSignal) {
   }
 }
 
+// The same sentence can fail deterministically even in a fresh worker.
+// Retry shorter clauses together, keeping the original cue and timestamp.
+async function retryInParts(text: string, signal: AbortSignal) {
+  const words = text.trim().split(/\s+/);
+  const middle = Math.ceil(words.length / 2);
+  let cut = middle;
+  for (let i = 1; i < words.length; i++) {
+    if (
+      Math.abs(i - middle) <= words.length / 4 &&
+      /[,;:.!?]$/.test(words[i - 1])
+    ) {
+      cut = i;
+      break;
+    }
+  }
+  const parts = [
+    words.slice(0, cut).join(" "),
+    words.slice(cut).join(" "),
+  ].filter(Boolean);
+  const translated = await translateBatch(parts, signal);
+  if (translated.some((v) => !v || brokenTranslation(v))) return "";
+  return translated.join(" ");
+}
+
 export function localTranslate(texts: string[], signal: AbortSignal) {
   const job = serial.then(async () => {
     signal.throwIfAborted();
@@ -101,6 +127,8 @@ export function localTranslate(texts: string[], signal: AbortSignal) {
       const values = await translateBatch(texts, signal);
       for (let i = 0; i < values.length; i++) {
         if (!values[i]) [values[i]] = await translateBatch([texts[i]], signal);
+        if (brokenTranslation(values[i]))
+          values[i] = await retryInParts(texts[i], signal);
       }
       return values;
     } finally {

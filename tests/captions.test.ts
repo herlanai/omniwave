@@ -3,10 +3,66 @@ import assert from "node:assert/strict";
 import {
   seconds,
   parseCaptions,
+  normalizeCaptions,
   stamp,
   activeCue,
   exportCaptions,
 } from "@/lib/captions";
+
+test("preserve bilingual VTT, SRT and inline captions without translating them again", () => {
+  for (const separator of ["\n", " "]) {
+    const raw =
+      "WEBVTT\n\n00:16.646 --> 00:18.166\nMy big interest right now," +
+      separator +
+      "我現在最感興趣的，";
+    const lines = [
+      {
+        t: 16.646,
+        end: 18.166,
+        text: "My big interest right now,",
+        zh: "我現在最感興趣的，",
+      },
+    ];
+    assert.deepEqual(parseCaptions(raw), lines);
+    assert.deepEqual(
+      parseCaptions(exportCaptions(lines, "srt", "双语")),
+      lines,
+    );
+  }
+});
+
+test("repair flattened bilingual caches once and drop broken English translations only", () => {
+  const lines = [
+    {
+      t: 0,
+      text: "My big interest right now, 我現在最感興趣的，",
+      zh: "我现在的兴趣�".repeat(10),
+    },
+    { t: 1, text: "I think you would 我想你會的", zh: "我想你会的 我" },
+    { t: 2, text: "It works. AI 可以工作。" },
+    { t: 3, text: "Hello", zh: "你好" },
+    { t: 4, text: "Retry", zh: "久".repeat(50) },
+  ];
+  assert.equal(normalizeCaptions(lines), true);
+  assert.deepEqual(lines, [
+    { t: 0, text: "My big interest right now,", zh: "我現在最感興趣的，" },
+    { t: 1, text: "I think you would", zh: "我想你會的" },
+    { t: 2, text: "It works.", zh: "AI 可以工作。" },
+    { t: 3, text: "Hello", zh: "你好" },
+    { t: 4, text: "Retry" },
+  ]);
+  assert.equal(normalizeCaptions(lines), false);
+});
+
+test("ordinary mixed speech and explicit translations survive normalization", () => {
+  const lines = [
+    { t: 0, text: "AI 技术发展很快" },
+    { t: 1, text: "这是 OpenAI 的介绍" },
+    { t: 2, text: "Let's learn 中文 today" },
+    { t: 3, text: "Example. 例子", zh: "已有译文" },
+  ];
+  assert.deepEqual(parseCaptions(JSON.stringify(lines)), lines);
+});
 test("SRT timecode and markup", () => {
   assert.deepEqual(
     parseCaptions("1\r\n01:02:03,500 --> 01:02:04,100\r\n<i>Hello</i>"),

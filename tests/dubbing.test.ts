@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { localTranslate } from "@/lib/local-translation";
+import { parseCaptions } from "@/lib/captions";
 import { app, db, saveDetail } from "@/lib/state";
 import { startRollingTranslation } from "@/lib/rolling-translation";
 import { bindPlayer, media, clockChanged } from "@/lib/player";
@@ -166,6 +167,41 @@ test("automatic dubbing waits for source subtitles and uses only local ASR and t
   expect(media.muted).toBe(true);
   dispose();
 });
+test("dubbing speaks embedded Chinese and skips corrupt output without blocking later cues", async () => {
+  detail.lines = parseCaptions(
+    "00:00.000 --> 00:02.000\nHello\n你好\n\n00:02.000 --> 00:04.000\nNext\n\n00:04.000 --> 00:06.000\nLast",
+  );
+  vi.mocked(localTranslate).mockResolvedValueOnce(["坏���", "最后"]);
+  const dispose = startDubbing(detail);
+  await vi.advanceTimersByTimeAsync(500);
+  expect(vi.mocked(localTranslate).mock.calls.map(([texts]) => texts)).toEqual([
+    ["Next", "Last"],
+  ]);
+  const spoken = vi
+    .mocked(fetch)
+    .mock.calls.filter(([url]) => url === "/api/narrate")
+    .map(([, opts]) => JSON.parse(String(opts?.body)).text);
+  expect(spoken).toEqual(["你好", "最后"]);
+  expect(detail.lines[1].zh).toBeUndefined();
+  dispose();
+});
+
+test("rolling translation skips bad results without looping or saving them", async () => {
+  db.dub = false;
+  db.translator = "local";
+  app.rolling = true;
+  detail.lines = [
+    { t: 0, text: "Good" },
+    { t: 1, text: "Bad" },
+  ];
+  vi.mocked(localTranslate).mockResolvedValueOnce(["好", "乱码���"]);
+  const dispose = startRollingTranslation(detail);
+  await vi.advanceTimersByTimeAsync(1500);
+  expect(localTranslate).toHaveBeenCalledTimes(1);
+  expect(detail.lines.map((c) => c.zh)).toEqual(["好", undefined]);
+  dispose();
+});
+
 test("standalone local translation prefers the playhead and reuses existing Chinese", async () => {
   db.dub = false;
   db.translator = "local";

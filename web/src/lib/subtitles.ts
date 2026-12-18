@@ -156,6 +156,8 @@ export async function runSubtitleTask(generate: boolean, cloud = false) {
     if (task.controller.signal.aborted) return;
     if (task.translationError)
       return toast("已保留字幕，翻译失败：" + task.translationError.message);
+    if (task.queue && task.lines.some((line) => !line.zh))
+      return toast("部分字幕未能翻译，已保留原文，可重新翻译");
     toast(generate ? "已生成 " + task.lines.length + " 条字幕" : "翻译完成");
   } catch (err) {
     if (!task.controller.signal.aborted) throw err;

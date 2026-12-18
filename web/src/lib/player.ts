@@ -14,7 +14,13 @@ import {
   message,
 } from "./state";
 import { api, load, resolveVideo } from "./api";
-import { activeCue, cueEnd, parseCaptions, seconds } from "./captions";
+import {
+  activeCue,
+  cueEnd,
+  normalizeCaptions,
+  parseCaptions,
+  seconds,
+} from "./captions";
 import {
   youtubeVideoID,
   closeYouTube,
@@ -242,6 +248,9 @@ export async function play(
     essay: "",
   };
   if (seq !== generation) return;
+  if (app.task?.detail !== d && normalizeCaptions(d.lines)) {
+    void saveDetail(e.URL, d);
+  }
   app.detail = d;
   publish();
   const offline = db.offline[e.URL];

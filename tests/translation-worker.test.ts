@@ -6,7 +6,7 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-test("reuse model files but retire the WASM instance per batch, retrying only empty results", async () => {
+test("reuse model files, retire each worker and retry only empty or corrupt results", async () => {
   vi.useFakeTimers();
   const fetchFiles = vi.fn(async () => new Response("bytes"));
   vi.stubGlobal("fetch", fetchFiles);
@@ -33,7 +33,12 @@ test("reuse model files but retire the WASM instance per batch, retrying only em
         batches.push(batch);
         result = batch.map((text) => ({
           target: {
-            text: batch.length > 1 && text === "two" ? "" : "译" + text,
+            text:
+              text === "first half, second half" || text === "bad"
+                ? "翻译���"
+                : batch.length > 1 && text === "two"
+                  ? ""
+                  : "译" + text,
           },
         }));
       }
@@ -50,6 +55,10 @@ test("reuse model files but retire the WASM instance per batch, retrying only em
   expect(batches).toEqual([["one", "two"], ["two"], ["three"]]);
   expect(fetchFiles).toHaveBeenCalledTimes(4);
   expect(release).toHaveBeenCalledTimes(3);
+  expect(
+    await localTranslate(["one", "first half, second half", "bad"], signal),
+  ).toEqual(["译one", "译first half, 译second half", ""]);
+  expect(batches.slice(-2)).toEqual([["first half,", "second half"], ["bad"]]);
   vi.advanceTimersByTime(120000);
   await localTranslate(["four"], signal);
   expect(fetchFiles).toHaveBeenCalledTimes(8);
