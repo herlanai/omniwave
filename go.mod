@@ -4,7 +4,7 @@ go 1.26.6
 
 require (
 	github.com/herlanai/omnifuse v0.0.4
-	github.com/herlanai/omnigo v0.1.17
+	github.com/herlanai/omnigo v0.1.18
 	github.com/herlanai/omnilog v0.0.1
 	github.com/herlanai/omnison v0.1.4
 	github.com/mmcdole/gofeed v1.3.0
@@ -19,7 +19,8 @@ require (
 	github.com/andybalholm/cascadia v1.3.3 // indirect
 	github.com/danieljoos/wincred v1.2.2 // indirect
 	github.com/ebitengine/purego v0.11.1 // indirect
-	github.com/godbus/dbus/v5 v5.1.0 // indirect
+	github.com/go-text/typesetting v0.3.6-0.20261216161946-8e486eb17925 // indirect
+	github.com/godbus/dbus/v5 v5.2.2 // indirect
 	github.com/jezek/xgb v1.1.1 // indirect
 	github.com/json-iterator/go v1.1.12 // indirect
 	github.com/mmcdole/goxpp v1.1.1-0.20240225020742-a0c311522b23 // indirect

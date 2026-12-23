@@ -18,7 +18,7 @@
  
  // openShell embeds the bundled TanStack application in WKWebView. The loopback
  // transport lives in this same process; no browser or frontend server is launched.
-@@ -45,7 +49,9 @@
+@@ -58,7 +62,9 @@
  			policy := uint64(0)
  			guard(func() {
  				url := objc.Send[string](action.Send(sel("request")).Send(sel("URL")).Send(sel("absoluteString")), sel("UTF8String"))

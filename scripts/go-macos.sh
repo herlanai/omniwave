@@ -1,5 +1,5 @@
 #!/bin/sh
-# OmniGo v0.1.17 has no subframe policy option. Patch a disposable copy only.
+# OmniGo v0.1.18 has no subframe policy option. Patch a disposable copy only.
 set -eu
 cd "$(dirname "$0")/.."
 action=$1
