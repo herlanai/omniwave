@@ -1,13 +1,13 @@
 {
   "name": "omniwave",
-  "version": "0.5.15",
+  "version": "0.5.17",
   "private": true,
   "type": "module",
   "packageManager": "pnpm@10.33.0",
   "scripts": {
-    "dev": "./scripts/prepare-translation.sh && go run -tags vite .",
+    "dev": "./scripts/prepare-translation.sh && ./scripts/prepare-mili.sh && go run -tags vite .",
     "typecheck": "tsc --noEmit",
-    "build": "./scripts/prepare-translation.sh && pnpm typecheck && vite build",
+    "build": "./scripts/prepare-translation.sh && ./scripts/prepare-mili.sh && pnpm typecheck && vite build",
     "preview": "vite preview",
     "test": "vitest run",
     "desktop": "./scripts/go-macos.sh run ."

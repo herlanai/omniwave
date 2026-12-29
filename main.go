@@ -26,7 +26,13 @@ import (
 
 const productName = "OmniWave"
 
+type rateLimitError struct{ retryAfter string }
+
+func (e *rateLimitError) Error() string { return "在线服务请求过于频繁，请稍后重试" }
+
 type service struct {
+	googleMu       sync.Mutex
+	googleNext     time.Time
 	voices         voiceCatalog
 	jobs           sync.Map
 	live           liveEngine
@@ -239,6 +245,13 @@ func (s *service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if err != nil {
 		s.log.Warn().Str("operation", op).Msg("request failed")
+		if limit, ok := err.(*rateLimitError); ok {
+			if limit.retryAfter != "" {
+				w.Header().Set("Retry-After", limit.retryAfter)
+			}
+			http.Error(w, limit.Error(), http.StatusTooManyRequests)
+			return
+		}
 		http.Error(w, err.Error(), 422)
 		return
 	}
@@ -289,6 +302,9 @@ func (s *service) getResponse(ctx context.Context, u string) (*http.Response, er
 	}
 	if res.StatusCode/100 != 2 {
 		res.Body.Close()
+		if res.StatusCode == http.StatusTooManyRequests && req.URL.Hostname() == "translate.googleapis.com" {
+			return nil, &rateLimitError{res.Header.Get("Retry-After")}
+		}
 		return nil, fmt.Errorf("HTTP %s", res.Status)
 	}
 	return res, nil

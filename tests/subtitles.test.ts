@@ -66,7 +66,7 @@ test("large transcripts prioritize playback, bound concurrency and reuse work", 
   await p.runSubtitleTask(false);
   assert.match(calls[0], /^line 72\n/);
   assert.equal(calls.length, 10);
-  assert.equal(peak, 3);
+  assert.equal(peak, 1);
   assert.ok(p.writes.length < 5);
   assert.ok(cues.every((l) => l.zh === "译" + l.text || l.zh === "已译"));
 });

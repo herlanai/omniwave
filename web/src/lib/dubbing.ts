@@ -1,4 +1,4 @@
-import { api } from "./api";
+import { narrate, speechEngine } from "./speech";
 import { playbackWindow, cueEnd } from "./captions";
 import { media, playhead, subscribeClock } from "./player";
 import { app, db, message, publish, save, toast } from "./state";
@@ -49,7 +49,7 @@ export function voiceSpeed(seconds: number, slot: number, speed: number) {
 type Clip = { controller: AbortController; url?: string };
 export function startDubbing(detail: Detail) {
   const clips = new Map<string, Clip>();
-  const engine = db.mlx ? "mlx" : "light";
+  const engine = speechEngine();
   let speaker = db.voices?.[engine];
   const voice = createVoiceAudio();
   voice.preload = "auto";
@@ -102,12 +102,7 @@ export function startDubbing(detail: Detail) {
       const clip: Clip = { controller };
       clips.set(text, clip);
       pending++;
-      api(
-        "narrate",
-        { text, model: engine === "mlx" ? "mlx" : undefined, voice: speaker },
-        null,
-        controller.signal,
-      )
+      narrate(engine, speaker, text, controller.signal)
         .then((blob) => {
           if (!controller.signal.aborted && valid()) {
             clip.url = URL.createObjectURL(blob);

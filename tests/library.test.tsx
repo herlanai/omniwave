@@ -480,3 +480,27 @@ test("the footer offers 1.2× between 1× and 1.25× and keeps paused video at t
   expect(media.currentTime).toBe(72);
   expect(start).not.toHaveBeenCalled();
 });
+
+test("English subtitles default to offline and only migrate the old implicit Google preference", async () => {
+  const old = {
+    translator: db.translator,
+    translatorChosen: db.translatorChosen,
+  };
+  try {
+    await initialize();
+    expect(db.translator).toBe("local");
+    for (const [translator, translatorChosen, expected] of [
+      ["Google", undefined, "local"],
+      ["Google", true, "Google"],
+      ["AI", undefined, "AI"],
+      ["local", true, "local"],
+      ["unknown", true, "local"],
+    ] as const) {
+      await save("library", { ...db, translator, translatorChosen });
+      await initialize();
+      expect(db.translator).toBe(expected);
+    }
+  } finally {
+    Object.assign(db, old);
+  }
+});

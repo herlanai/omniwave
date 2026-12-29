@@ -6,6 +6,13 @@ export function brokenTranslation(value: string) {
   return /[\uFFFD\u0000]|(\p{Script=Han})\1{11,}/u.test(value);
 }
 
+// Do not save unsupported scripts as Chinese and block a later online translation.
+export function supportsLocalCaption(text: string) {
+  return /^[\p{Script=Han}\p{Script=Latin}\p{Script=Common}\p{Script=Inherited}]+$/u.test(
+    text,
+  );
+}
+
 export function needsEnglishTranslation(text: string) {
   return /[a-z]/i.test(text) && !/\p{Script=Han}/u.test(text);
 }

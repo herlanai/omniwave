@@ -1,15 +1,26 @@
-import { api } from "./api";
+import { api, TranslationLimit } from "./api";
 import {
   activeCue,
   brokenTranslation,
   needsEnglishTranslation,
+  supportsLocalCaption,
 } from "./captions";
-import { db, saveDetail } from "./state";
+import { db, saveDetail, toast } from "./state";
 import { localTranslate } from "./local-translation";
 import type { Detail, SubtitleTask } from "./types";
 type Entry = { text: string; indices: number[]; t: number; zh?: string };
+// Rolling playback creates a new queue on every refill. Keep cooldowns across
+// refills, seeks and episode changes, but never change the saved preference.
+const cooldowns = new Map<string, number>();
+function cooldownMs(value: string | null) {
+  const delay =
+    value && /^\d+$/.test(value)
+      ? Number(value) * 1000
+      : Date.parse(value ?? "") - Date.now();
+  return Number.isFinite(delay) && delay > 0 ? delay : 60000;
+}
 // One queue per episode. Feed it either an existing transcript or newly
-// recognized lines. Requests always use the service selected at task start.
+// recognized lines. Only local processing is permitted during a provider cooldown.
 export function translationQueue(
   task: Pick<SubtitleTask, "lines" | "controller" | "translationError">,
   onUpdate: (indices: number[]) => void,
@@ -17,11 +28,12 @@ export function translationQueue(
   localLimit = 4,
 ) {
   const { base, model, translator } = db;
-  const local = db.dub || translator === "local";
+  const local = db.dub || (translator !== "Google" && translator !== "AI");
   const aiMode = !local && translator === "AI";
-  const pending: Entry[][] = [],
-    seen = new Map<string, Entry>(),
-    running = new Set<Promise<void>>();
+  const provider = aiMode ? "AI:" + base : "Google";
+  const pending: Entry[][] = [];
+  const seen = new Map<string, Entry>();
+  let running: Promise<void> | undefined;
   const signal = task.controller.signal;
   let stopped = false;
 
@@ -34,11 +46,6 @@ export function translationQueue(
       const line = task.lines[i];
       if (line.zh) continue;
       const text = line.text.replace(/\s+/g, " ").trim();
-      if (local && !needsEnglishTranslation(text)) {
-        line.zh = text;
-        updated.push(i);
-        continue;
-      }
       const existing = seen.get(text);
       if (existing) {
         if (existing.zh) {
@@ -68,31 +75,60 @@ export function translationQueue(
     pump();
   }
 
-  async function send(batch: Entry[]) {
-    const text = batch.map((x) => x.text).join("\n");
-    if (local) {
-      const results = await localTranslate(
-        batch.map((x) => x.text),
-        signal,
-      );
+  async function offline(batch: Entry[]) {
+    // A rate-limited online batch can be larger than the local model's batch.
+    for (let i = 0; i < batch.length; i += localLimit) {
       if (signal.aborted) return;
-      if (results.length !== batch.length)
+      const part = batch
+        .slice(i, i + localLimit)
+        .filter((entry) => supportsLocalCaption(entry.text));
+      if (!part.length) continue;
+      const english = part.filter((entry) =>
+        needsEnglishTranslation(entry.text),
+      );
+      const values = english.length
+        ? await localTranslate(
+            english.map((entry) => entry.text),
+            signal,
+          )
+        : [];
+      if (signal.aborted) return;
+      if (values.length !== english.length)
         throw Error("本地翻译未返回完整译文");
-      apply(batch, results);
-      return;
+      let index = 0;
+      apply(
+        part,
+        part.map((entry) =>
+          needsEnglishTranslation(entry.text) ? values[index++] : entry.text,
+        ),
+      );
     }
-    const result = aiMode
-      ? await api(
-          "translateAI",
-          {
-            base,
-            model,
-            text: "逐行翻译成简体中文，每行对应一条，只输出译文：\n" + text,
-          },
-          null,
-          signal,
-        )
-      : await api("translate", { text }, null, signal);
+  }
+
+  async function send(batch: Entry[]) {
+    if (local || (cooldowns.get(provider) ?? 0) > Date.now())
+      return offline(batch);
+    const text = batch.map((x) => x.text).join("\n");
+    let result: string;
+    try {
+      result = aiMode
+        ? await api(
+            "translateAI",
+            {
+              base,
+              model,
+              text: "逐行翻译成简体中文，每行对应一条，只输出译文：\n" + text,
+            },
+            null,
+            signal,
+          )
+        : await api("translate", { text }, null, signal);
+    } catch (err) {
+      if (!(err instanceof TranslationLimit) || signal.aborted) throw err;
+      cooldowns.set(provider, Date.now() + cooldownMs(err.retryAfter));
+      toast((aiMode ? "AI" : "Google") + " 翻译暂时限流，已切换到本地英译中");
+      return offline(batch);
+    }
     if (signal.aborted) return;
     const translations = result
       .trim()
@@ -125,34 +161,26 @@ export function translationQueue(
   }
 
   function pump() {
-    while (
-      pending.length &&
-      running.size < (local || aiMode ? 1 : 3) &&
-      !signal.aborted &&
-      !stopped
-    ) {
-      const time = playhead();
-      const now = task.lines[activeCue(task.lines, time)]?.t ?? time;
-      let i = pending.findIndex((batch) => batch.at(-1)!.t >= now);
-      if (i < 0) i = 0;
-      const [batch] = pending.splice(i, 1);
-      const job = send(batch)
-        .catch((err) => {
-          stopped = true;
-          if (!signal.aborted) task.translationError = err;
-        })
-        .finally(() => {
-          running.delete(job);
-          pump();
-        });
-      running.add(job);
-    }
+    if (!pending.length || running || signal.aborted || stopped) return;
+    const time = playhead();
+    const now = task.lines[activeCue(task.lines, time)]?.t ?? time;
+    const i = pending.findIndex((batch) => batch.at(-1)!.t >= now);
+    const [batch] = pending.splice(Math.max(0, i), 1);
+    running = send(batch)
+      .catch((err) => {
+        stopped = true;
+        if (!signal.aborted) task.translationError = err;
+      })
+      .finally(() => {
+        running = undefined;
+        pump();
+      });
   }
 
   return {
     add,
     async finish() {
-      while (running.size) await Promise.all(running);
+      while (running) await running;
     },
   };
 }

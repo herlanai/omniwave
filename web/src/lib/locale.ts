@@ -19,7 +19,7 @@ OpenAI 兼容接口|OpenAI 相容端點|OpenAI-compatible endpoint|OpenAI 互換
 留空保留系统钥匙串中的密钥|留空保留系統鑰匙圈中的金鑰|Leave blank to keep the key in Keychain|空欄の場合はキーチェーンのキーを保持
 确认删除密钥|確認刪除金鑰|Confirm key removal|キーの削除を確認
 请输入有效的 HTTP 或 HTTPS 地址|請輸入有效的 HTTP 或 HTTPS 網址|Enter a valid HTTP or HTTPS URL|有効な HTTP または HTTPS URL を入力してください
-Mozilla · 离线翻译，字幕保留在本机。|Mozilla · 離線翻譯，字幕保留在本機。|Mozilla · Translate offline on this device.|Mozilla · 端末上でオフライン翻訳します。
+内置 Mozilla 英译中模型（约 42 MiB），无需联网或 API Key。|內建 Mozilla 英譯中模型（約 42 MiB），無需網路或 API Key。|Built-in Mozilla English-to-Chinese model (about 42 MiB). Works offline without an API key.|内蔵の Mozilla 英中翻訳モデル（約 42 MiB）。ネット接続や API キーは不要です。
 将字幕文本发送至 Google 翻译。|將字幕文字傳送至 Google 翻譯。|Send subtitles to Google Translate.|字幕を Google 翻訳に送信します。
 使用语言模型设置中的接口翻译字幕。|使用語言模型設定中的端點翻譯字幕。|Send subtitles to the configured language model endpoint.|設定した言語モデルに字幕を送信します。
 本地 Whisper 需要安装 whisper 和 ffmpeg。|本機 Whisper 需要安裝 whisper 和 ffmpeg。|Local Whisper requires whisper and ffmpeg.|ローカル認識には whisper と ffmpeg が必要です。

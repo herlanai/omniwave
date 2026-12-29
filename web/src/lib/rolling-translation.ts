@@ -36,6 +36,13 @@ export function startRollingTranslation(detail: Detail) {
     const { next } = playbackWindow(lines, time);
     const pending = next.filter((c) => !c.zh && !skipped.has(c));
     if (!pending.length) return;
+    // Refill online translations in groups instead of one request per cue.
+    if (
+      db.translator !== "local" &&
+      next.indexOf(pending[0]) >= 5 &&
+      pending.length < 5
+    )
+      return;
     const controller = (active = new AbortController());
     const task = {
       lines: pending,

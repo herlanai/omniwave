@@ -43,7 +43,7 @@ export const db: Library = {
   base: "https://api.openai.com/v1",
   model: "gpt-4o-mini",
   whisper: "base",
-  translator: "Google",
+  translator: "local",
 };
 export const stats: Stats = { days: {}, finished: {} };
 export const positions: Record<string, number> = {};
@@ -156,6 +156,13 @@ export async function initialize() {
     load<Stats>("stats"),
   ]);
   Object.assign(db, library);
+  // Older versions saved Google even when the user never opened Settings.
+  // Keep explicitly configured AI and any later opt-in to Google.
+  db.translator =
+    library?.translator === "AI" ||
+    (library?.translator === "Google" && library.translatorChosen)
+      ? library.translator
+      : "local";
   for (const feed of db.feeds) {
     const url = currentFeedURL(feed.URL);
     if (url === feed.URL) continue;

@@ -1,3 +1,6 @@
+import { api } from "@/lib/api";
+import { speechEngine } from "@/lib/speech";
+import { useQuery } from "@tanstack/react-query";
 import { EpisodeBadges } from "@/components/episode-badges";
 import { startRollingTranslation } from "@/lib/rolling-translation";
 import { playbackWindow } from "@/lib/captions";
@@ -17,7 +20,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import { Action, Thumb } from "./controls";
-import { VoicePicker } from "./voice-picker";
+import { EnginePicker, VoicePicker } from "./voice-picker";
 import { Icon } from "./icons";
 import { Input } from "./ui/input";
 import {
@@ -95,6 +98,10 @@ const languageIcons = {
   mix: "AudioLines",
 } as const;
 function PlaybackLanguage() {
+  const { data: live } = useQuery({
+    queryKey: ["liveInfo"],
+    queryFn: () => api("liveInfo"),
+  });
   const { detail, dubStatus, rolling } = useSession();
   const selected = playLanguage();
   const status =
@@ -123,9 +130,19 @@ function PlaybackLanguage() {
           {selected === value && <Icon name="Check" />}
         </Action>
       ))}
+      <EnginePicker
+        engine={speechEngine()}
+        ready={!!live?.ready}
+        onChange={(engine) => {
+          db.mili = engine === "mili";
+          db.mlx = engine === "mlx";
+          save();
+          publish();
+        }}
+      />
       <VoicePicker
         key={selected}
-        engine={db.mlx ? "mlx" : "light"}
+        engine={speechEngine()}
         voices={db.voices ?? {}}
         onChange={(voices) => {
           db.voices = voices;
@@ -419,7 +436,7 @@ export function Footer() {
   ]);
   useEffect(() => {
     if (dub && detail) return startDubbing(detail);
-  }, [dub, detail, db.mlx]);
+  }, [dub, detail, db.mlx, db.mili]);
   const yt = youtubeSession;
   const directRate =
     yt?.playDirectVideo && !yt.rates.includes(1.2) ? 1.2 : null;

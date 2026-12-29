@@ -2,6 +2,7 @@ import { api, client, modelOptions } from "./api";
 import {
   brokenTranslation,
   needsEnglishTranslation,
+  supportsLocalCaption,
   parseCaptions,
   playbackBufferSize,
 } from "./captions";
@@ -179,7 +180,10 @@ export function liveCaptions(
     // overlap speech generation while staying inside the ten-cue window.
     const limit = mlx || !upcoming[0]?.zh ? 1 : playbackBufferSize;
     const batch = upcoming
-      .filter((c) => !c.zh && !skipped.has(c))
+      .filter(
+        (c) =>
+          !c.zh && !skipped.has(c) && (mlx || supportsLocalCaption(c.text)),
+      )
       .slice(0, limit);
     if (!batch.length) return;
     const controller = (translating = new AbortController());

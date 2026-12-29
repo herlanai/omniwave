@@ -10,7 +10,7 @@ import {
   voiceWindow,
   voiceSpeed,
 } from "@/lib/dubbing";
-import { runSubtitleTask } from "@/lib/subtitles";
+import { runSubtitleTask, stopSubtitleTask } from "@/lib/subtitles";
 import type { Detail } from "@/lib/types";
 
 vi.mock("@/lib/local-translation", () => ({
@@ -475,4 +475,122 @@ test("silence is bounded instead of transcribing an entire quiet recording", asy
   expect(starts).toEqual([0, 15]);
   expect(calls).not.toContain("/api/narrate");
   dispose();
+});
+
+test("Mili uses the selected offline voice for Chinese playback without the system narrator", async () => {
+  const messages: unknown[] = [];
+  const terminate = vi.fn();
+  vi.stubGlobal(
+    "Worker",
+    class {
+      terminate = terminate;
+      onmessage!: (event: unknown) => void;
+      postMessage(data: { id: number }) {
+        messages.push(data);
+        Promise.resolve().then(() =>
+          this.onmessage({
+            data: { id: data.id, audio: new ArrayBuffer(1024) },
+          }),
+        );
+      }
+    },
+  );
+  db.mili = true;
+  db.voices = { mili: "luchuan" };
+  detail.lines = [{ t: 0, end: 5, text: "Hello", zh: "你好" }];
+  const dispose = startDubbing(detail);
+  try {
+    await vi.advanceTimersByTimeAsync(400);
+    expect(messages).toEqual([
+      expect.objectContaining({ text: "你好", voice: "luchuan" }),
+    ]);
+    expect(calls).not.toContain("/api/narrate");
+    expect(speaker.paused).toBe(false);
+  } finally {
+    dispose();
+    delete db.mili;
+    delete db.voices;
+    await vi.advanceTimersByTimeAsync(61000);
+  }
+  expect(terminate).toHaveBeenCalled();
+});
+
+test("429 keeps rolling English subtitles running locally across seeks until Retry-After expires", async () => {
+  app.rolling = true;
+  db.dub = false;
+  db.translator = "Google";
+  detail.lines = transcript(100);
+  const online = vi
+    .fn()
+    .mockResolvedValueOnce(
+      new Response("Too Many Requests", {
+        status: 429,
+        headers: { "Retry-After": "90" },
+      }),
+    )
+    .mockImplementation(async (_url, opts) =>
+      Response.json(
+        JSON.parse(opts.body)
+          .text.split("\n")
+          .map((s: string) => "在线" + s)
+          .join("\n"),
+      ),
+    );
+  const original = fetch;
+  vi.stubGlobal("fetch", (url: string, opts: RequestInit) =>
+    url === "/api/translate" ? online(url, opts) : original(url, opts),
+  );
+  const dispose = startRollingTranslation(detail);
+  try {
+    await vi.advanceTimersByTimeAsync(100);
+    expect(app.rolling).toBe(true);
+    expect(detail.lines[0].zh).toBe("译：line 0");
+    await vi.advanceTimersByTimeAsync(65000);
+    media.currentTime = 40;
+    clockChanged();
+    await vi.advanceTimersByTimeAsync(100);
+    expect(detail.lines[20].zh).toBe("译：line 20");
+    expect(online).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(26000);
+    media.currentTime = 80;
+    clockChanged();
+    await vi.advanceTimersByTimeAsync(100);
+    expect(detail.lines[40].zh).toBe("在线line 40");
+    expect(online).toHaveBeenCalledTimes(2);
+    expect(db.translator).toBe("Google");
+  } finally {
+    dispose();
+    app.rolling = false;
+  }
+});
+
+test("canceling a rate-limited AI translation ignores late local results and resumes offline", async () => {
+  db.dub = false;
+  db.translator = "AI";
+  detail.lines = transcript(30);
+  detail.lines[1].zh = "已有译文";
+  detail.lines[2].text = "こんにちは";
+  const original = fetch;
+  const ai = vi.fn(async () => new Response("", { status: 429 }));
+  vi.stubGlobal("fetch", (url: string, opts: RequestInit) =>
+    url === "/api/translateAI" ? ai() : original(url, opts),
+  );
+  vi.mocked(localTranslate).mockImplementationOnce(async (texts) => {
+    stopSubtitleTask();
+    return texts.map(() => "过期");
+  });
+  await runSubtitleTask(false);
+  expect(detail.lines.filter((c) => c.zh).map((c) => c.zh)).toEqual([
+    "已有译文",
+  ]);
+  expect(localTranslate).toHaveBeenCalledTimes(1);
+
+  await runSubtitleTask(false);
+  expect(ai).toHaveBeenCalledTimes(1);
+  expect(calls).not.toContain("/api/translate");
+  expect(db.translator).toBe("AI");
+  expect(detail.lines[0].zh).toBe("译：line 0");
+  expect(detail.lines[1].zh).toBe("已有译文");
+  expect(detail.lines[2].zh).toBeUndefined();
+  expect(detail.lines[29].zh).toBe("译：line 29");
 });

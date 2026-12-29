@@ -1,3 +1,4 @@
+import { narrate, miliVoices, type SpeechEngine } from "@/lib/speech";
 import { useLayoutEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
@@ -14,19 +15,50 @@ export type VoiceDraft = {
   onChange: (next: VoiceChoices) => void;
 };
 
+export function EnginePicker({
+  engine,
+  ready,
+  onChange,
+}: {
+  engine: SpeechEngine;
+  ready: boolean;
+  onChange: (engine: SpeechEngine) => void;
+}) {
+  return (
+    <label className="row">
+      {tr("配音引擎")}
+      <select
+        id="liveEngine"
+        className="grow"
+        value={engine}
+        onChange={(e) => onChange(e.target.value as SpeechEngine)}
+      >
+        <option value="light">系统语音</option>
+        <option value="mili">Mili-TTS · 离线中文</option>
+        <option value="mlx" disabled={!ready}>
+          增强 · MLX
+        </option>
+      </select>
+    </label>
+  );
+}
+
 export function VoicePicker({
   engine,
   voices,
   onChange,
 }: VoiceDraft & { engine: keyof VoiceChoices }) {
   const { data, isError } = useQuery({
+    enabled: engine !== "mili",
     queryKey: ["voices"],
     queryFn: () => api("voices"),
   });
-  const options = data?.[engine] ?? [];
+  const options = engine === "mili" ? miliVoices : (data?.[engine] ?? []);
   const selected = voices[engine] ?? options[0]?.id;
   const missing =
-    !!selected && !!data && !options.some((v) => v.id === selected);
+    !!selected &&
+    (engine === "mili" || !!data) &&
+    !options.some((v) => v.id === selected);
   const groups = [...new Set(options.map((v) => v.group))];
   return (
     <div className="row voice-picker">
@@ -66,7 +98,7 @@ export function VoicePicker({
       <Preview
         key={engine + selected}
         engine={engine}
-        voice={missing || !data ? undefined : selected}
+        voice={missing || !options.length ? undefined : selected}
       />
     </div>
   );
@@ -110,14 +142,10 @@ function Preview({
     }
     setError("");
     setStatus("取消试听");
-    void api(
-      "narrate",
-      {
-        model: engine === "mlx" ? "mlx" : undefined,
-        voice,
-        text: "你好，欢迎收听今天的节目。我们一起探索科技的新发现。",
-      },
-      null,
+    void narrate(
+      engine,
+      voice,
+      "你好，欢迎收听今天的节目。我们一起探索科技的新发现。",
       controller.signal,
     )
       .then(async (blob) => {

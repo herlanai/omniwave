@@ -56,6 +56,11 @@ type Progress = (
   partial?: string,
   preview?: Feed,
 ) => void;
+export class TranslationLimit extends Error {
+  constructor(readonly retryAfter: string | null) {
+    super("在线翻译暂时限流");
+  }
+}
 export async function api<K extends keyof Responses>(
   operation: K,
   q: Request = {},
@@ -70,6 +75,8 @@ export async function api<K extends keyof Responses>(
       body: JSON.stringify(q),
       signal,
     });
+    if (r.status === 429 && (op === "translate" || op === "translateAI"))
+      throw new TranslationLimit(r.headers.get("Retry-After"));
     if (!r.ok) throw Error(await r.text());
     if (operation === "qr" || operation === "narrate")
       return (await r.blob()) as Responses[K];

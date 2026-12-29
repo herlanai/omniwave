@@ -13,6 +13,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/herlanai/omnison"
 	"github.com/zalando/go-keyring"
@@ -35,6 +36,9 @@ func (s *service) model(ctx context.Context, q request, route, typ string, data 
 		return nil, e
 	}
 	defer res.Body.Close()
+	if res.StatusCode == http.StatusTooManyRequests {
+		return nil, &rateLimitError{res.Header.Get("Retry-After")}
+	}
 	if res.StatusCode/100 != 2 {
 		return nil, fmt.Errorf("模型服务 %s，请检查地址、密钥和上下文长度", res.Status)
 	}
@@ -64,6 +68,20 @@ func (s *service) ai(ctx context.Context, q request) (string, error) {
 	return a.Choices[0].Message.Content, nil
 }
 func (s *service) translate(ctx context.Context, t string) (string, error) {
+	// Share the request budget across ASR, rolling subtitles and whole episodes.
+	s.googleMu.Lock()
+	defer s.googleMu.Unlock()
+	if wait := time.Until(s.googleNext); wait > 0 {
+		select {
+		case <-ctx.Done():
+			return "", ctx.Err()
+		case <-time.After(wait):
+		}
+	}
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
+	s.googleNext = time.Now().Add(time.Second)
 	b, e := s.read(ctx, "https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=zh-CN&dt=t&q="+url.QueryEscape(t))
 	if e != nil {
 		return "", e

@@ -415,7 +415,11 @@ export function Subtitles({ d, e }: { d: Detail; e: Episode }) {
                       title={
                         app.rolling
                           ? "停止随播翻译"
-                          : "从播放位置开始，提前翻译 10 条"
+                          : (db.translator === "local"
+                              ? tr("本地英译中")
+                              : db.translator) +
+                            " · " +
+                            tr("从播放位置开始，提前翻译 10 条")
                       }
                       aria-label={tr(app.rolling ? "停止随播翻译" : "边播边译")}
                       aria-pressed={app.rolling}

@@ -1,7 +1,8 @@
+import { speechEngine } from "@/lib/speech";
 import { isValidElement, useLayoutEffect, useRef, useState } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { Action } from "./controls";
-import { VoicePicker, type VoiceDraft } from "./voice-picker";
+import { EnginePicker, VoicePicker, type VoiceDraft } from "./voice-picker";
 import { Input } from "./ui/input";
 import {
   app,
@@ -135,9 +136,7 @@ function ModelManager() {
   );
 }
 function LiveModels({ active, ...draft }: VoiceDraft & { active: boolean }) {
-  const [engine, setEngine] = useState<"light" | "mlx">(
-    db.mlx ? "mlx" : "light",
-  );
+  const [engine, setEngine] = useState(speechEngine);
   const { data } = useQuery({
     queryKey: ["liveInfo"],
     queryFn: () => api("liveInfo"),
@@ -178,25 +177,17 @@ function LiveModels({ active, ...draft }: VoiceDraft & { active: boolean }) {
   }
   return (
     <>
-      <label>
-        {tr("配音引擎")}{" "}
-        <select
-          id="liveEngine"
-          value={engine}
-          onChange={(e) =>
-            setEngine(e.target.value === "mlx" ? "mlx" : "light")
-          }
-        >
-          <option value="light">轻量 · 系统语音</option>
-          <option value="mlx" disabled={!data?.ready}>
-            增强 · MLX
-          </option>
-        </select>
-      </label>
+      <EnginePicker
+        engine={engine}
+        ready={!!data?.ready}
+        onChange={setEngine}
+      />
       {active && <VoicePicker {...draft} engine={engine} />}
       <p>
-        轻量模式使用内置英中翻译和系统声音。无字幕时首次下载 Qwen3-ASR（960
-        MiB）。
+        {engine === "mili"
+          ? "Mili-TTS 内置三种普通话音色，语音在本机生成。"
+          : "轻量模式使用内置英中翻译和系统声音。"}
+        无字幕时首次下载 Qwen3-ASR（960 MiB）。
       </p>
       <p>
         增强模式使用 Nemotron 3.5、Hy-MT3 和 Qwen3-TTS。
@@ -280,8 +271,10 @@ function Settings() {
       cloud: field("cloud").value.trim(),
       whisper: field("whisper").value.trim(),
       translator,
+      translatorChosen: true,
       dub: field("defaultLanguage").value !== "original",
       mix: field("defaultLanguage").value === "mix",
+      mili: field("liveEngine").value === "mili",
       mlx: field("liveEngine").value === "mlx",
       voices,
       lang,
@@ -415,7 +408,11 @@ function Settings() {
             <fieldset>
               <legend>{tr("翻译方式")}</legend>
               {[
-                ["local", "本地英译中", "Mozilla · 离线翻译，字幕保留在本机。"],
+                [
+                  "local",
+                  "本地英译中",
+                  "内置 Mozilla 英译中模型（约 42 MiB），无需联网或 API Key。",
+                ],
                 ["Google", "Google", "将字幕文本发送至 Google 翻译。"],
                 ["AI", "AI", "使用语言模型设置中的接口翻译字幕。"],
               ].map(([value, title, description]) => (
